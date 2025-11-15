@@ -664,7 +664,6 @@ export default function HomePage() {
                         <Typography
                           variant="overline"
                           sx={{
-                            letterSpacing: 3,
                             display: 'block',
                             mb: 1,
                             fontSize: '0.75rem',
