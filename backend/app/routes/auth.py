@@ -18,6 +18,9 @@ def register():
     password = data.get('password')
     confirm_password = data.get('confirm_password') or data.get('confirmPassword')
     
+    # Маскируем email для логов
+    masked_email = email[:2] + '***' + email.split('@')[1] if email and '@' in email else email
+    
     if not all([username, email, password, confirm_password]):
         return jsonify({'success': False, 'message': 'Все поля обязательны для заполнения'}), 400
     
@@ -30,9 +33,10 @@ def register():
     
     created, error_message = User.create(username, email, password)
     if created:
+        logger.info("Регистрация пользователя '%s' с email '%s' успешна", username, masked_email)
         return jsonify({'success': True, 'message': 'Регистрация успешна!'}), 201
 
-    logger.info("Регистрация пользователя '%s' отклонена: %s", username, error_message)
+    logger.info("Регистрация пользователя '%s' с email '%s' отклонена: %s", username, masked_email, error_message)
     return jsonify({'success': False, 'message': error_message}), 409 if 'существует' in error_message else 500
 
 @auth_bp.route('/login', methods=['POST'])
@@ -41,6 +45,11 @@ def login():
     # Поддержка как email, так и username
     username = data.get('username') or data.get('email')
     password = data.get('password')
+    
+    # Маскируем username/email для логов
+    masked_identifier = username[:2] + '***' if username and len(username) > 2 else username
+    if '@' in username:
+        masked_identifier = username[:2] + '***' + username.split('@')[1] if username else username
     
     if not all([username, password]):
         return jsonify({'success': False, 'message': 'Все поля обязательны для заполнения'}), 400
@@ -54,6 +63,7 @@ def login():
         session['token'] = token
         # Определяем роль пользователя (админ если username = 'Akira')
         user_data['role'] = 'ADMIN' if user_data['username'] == 'Akira' else 'USER'
+        logger.info("Успешный вход пользователя '%s' (ID: %s)", user_data['username'], user_data['id'])
         return jsonify({
             'success': True, 
             'message': 'Вход выполнен успешно!',
@@ -61,6 +71,7 @@ def login():
             'user': user_data
         })
 
+    logger.info("Неудачная попытка входа с идентификатором '%s'", masked_identifier)
     return jsonify({'success': False, 'message': 'Неверное имя пользователя или пароль'}), 401
 
 @auth_bp.route('/logout', methods=['POST'])

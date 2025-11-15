@@ -19,16 +19,32 @@ export function AuthProvider({ children }) {
     async function hydrateSession() {
       if (storedToken) {
         try {
+          // Сразу устанавливаем сохраненные данные для быстрого отображения UI
           if (storedUser) {
-            setUser(JSON.parse(storedUser))
-            setToken(storedToken)
+            try {
+              const parsedUser = JSON.parse(storedUser)
+              setUser(parsedUser)
+              setToken(storedToken)
+            } catch (parseError) {
+              console.error('Failed to parse stored user', parseError)
+              // Удаляем поврежденные данные
+              localStorage.removeItem(USER_STORAGE_KEY)
+            }
           }
+          
+          // Проверяем актуальность сессии на сервере
           const profile = await fetchProfile()
-          setUser(profile)
-          localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(profile))
-          setToken(storedToken)
+          if (profile && profile.id) {
+            setUser(profile)
+            localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(profile))
+            setToken(storedToken)
+          } else {
+            // Если профиль не получен, очищаем данные
+            throw new Error('Invalid profile response')
+          }
         } catch (error) {
           console.error('Session hydration failed', error)
+          // Очищаем невалидные данные
           localStorage.removeItem(TOKEN_STORAGE_KEY)
           localStorage.removeItem(USER_STORAGE_KEY)
           setUser(null)

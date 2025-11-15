@@ -15,7 +15,9 @@ export async function registerUser(payload) {
 }
 
 export async function fetchProfile() {
-  return extractData(api.get('/auth/user'), 'Не удалось получить профиль')
+  const data = await extractData(api.get('/auth/user'), 'Не удалось получить профиль')
+  // Возвращаем user из ответа, если он есть
+  return data?.user || data
 }
 
 
