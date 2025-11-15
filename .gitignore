@@ -1,0 +1,32 @@
+# --- Node.js (Frontend & Root) ---
+# Игнорируем все папки с зависимостями
+node_modules/
+# Игнорируем папку сборки
+dist/
+# Лог-файлы
+npm-debug.log*
+yarn-error.log
+
+# --- Python (Backend) ---
+# Игнорируем виртуальное окружение
+.venv/
+venv/
+env/
+# Игнорируем кэш Python
+__pycache__/
+*.pyc
+
+# --- База данных (ОЧЕНЬ ВАЖНО) ---
+# Никогда не добавляйте файлы БД в Git
+*.db
+*.sqlite3
+users.db
+
+# --- Секреты (САМОЕ ВАЖНОЕ) ---
+# Файлы с паролями, ключами API и т.д.
+.env
+.env.*
+
+# --- Файлы IDE (Cursor / VS Code) ---
+.vscode/
+.idea/
