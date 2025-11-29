@@ -2,7 +2,10 @@ import api from './axios'
 import { extractData } from './utils'
 
 export async function fetchMenu(params = {}) {
-  return extractData(api.get('/menu', { params }), 'Не удалось загрузить меню')
+  // Извлекаем signal из params и передаем в config axios
+  const { signal, ...queryParams } = params
+  const config = signal ? { signal } : {}
+  return extractData(api.get('/menu', { params: queryParams, ...config }), 'Не удалось загрузить меню')
 }
 
 export async function fetchFeaturedMenu() {

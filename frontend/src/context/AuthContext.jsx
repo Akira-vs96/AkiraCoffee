@@ -2,10 +2,14 @@ import { createContext, useContext, useEffect, useMemo, useState, useCallback } 
 import { showToast } from '../utils/toast'
 import { loginUser as loginRequest, registerUser as registerRequest, fetchProfile } from '../api/auth'
 import { TOKEN_STORAGE_KEY, USER_STORAGE_KEY } from '../constants/storageKeys'
+import { useLanguage } from './LanguageContext'
+import { translations } from '../constants/translations'
 
 const AuthContext = createContext(undefined)
 
 export function AuthProvider({ children }) {
+  const { language } = useLanguage()
+  const t = translations[language] || translations['kk']
   const [token, setToken] = useState(null)
   const [user, setUser] = useState(null)
   const [isAuthenticating, setIsAuthenticating] = useState(true)
@@ -13,6 +17,8 @@ export function AuthProvider({ children }) {
   const [authView, setAuthView] = useState('login')
 
   useEffect(() => {
+    let isMounted = true
+    const abortController = new AbortController()
     const storedToken = localStorage.getItem(TOKEN_STORAGE_KEY)
     const storedUser = localStorage.getItem(USER_STORAGE_KEY)
 
@@ -20,7 +26,7 @@ export function AuthProvider({ children }) {
       if (storedToken) {
         try {
           // Сразу устанавливаем сохраненные данные для быстрого отображения UI
-          if (storedUser) {
+          if (storedUser && isMounted) {
             try {
               const parsedUser = JSON.parse(storedUser)
               setUser(parsedUser)
@@ -33,28 +39,43 @@ export function AuthProvider({ children }) {
           }
           
           // Проверяем актуальность сессии на сервере
-          const profile = await fetchProfile()
-          if (profile && profile.id) {
-            setUser(profile)
-            localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(profile))
-            setToken(storedToken)
-          } else {
-            // Если профиль не получен, очищаем данные
-            throw new Error('Invalid profile response')
+          const profile = await fetchProfile(abortController.signal)
+          if (isMounted && !abortController.signal.aborted) {
+            if (profile && profile.id) {
+              setUser(profile)
+              localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(profile))
+              setToken(storedToken)
+            } else {
+              // Если профиль не получен, очищаем данные
+              throw new Error('Invalid profile response')
+            }
           }
         } catch (error) {
-          console.error('Session hydration failed', error)
-          // Очищаем невалидные данные
-          localStorage.removeItem(TOKEN_STORAGE_KEY)
-          localStorage.removeItem(USER_STORAGE_KEY)
-          setUser(null)
-          setToken(null)
+          // Игнорируем ошибки отмены запросов
+          if (error.name === 'AbortError' || error.name === 'CanceledError' || (error.code === 'ERR_CANCELED')) {
+            return
+          }
+          if (isMounted && !abortController.signal.aborted) {
+            console.error('Session hydration failed', error)
+            // Очищаем невалидные данные
+            localStorage.removeItem(TOKEN_STORAGE_KEY)
+            localStorage.removeItem(USER_STORAGE_KEY)
+            setUser(null)
+            setToken(null)
+          }
         }
       }
-      setIsAuthenticating(false)
+      if (isMounted && !abortController.signal.aborted) {
+        setIsAuthenticating(false)
+      }
     }
 
     void hydrateSession()
+    
+    return () => {
+      isMounted = false
+      abortController.abort()
+    }
   }, [])
 
   const openAuthModal = useCallback((view = 'login') => {
@@ -69,7 +90,7 @@ export function AuthProvider({ children }) {
   const login = useCallback(async (credentials) => {
     const { email, password } = credentials
     if (!email || !password) {
-      showToast('Введите email и пароль', 'error')
+      showToast(t.enterEmailPassword, 'error')
       return
     }
     const { token: receivedToken, user: receivedUser } = await loginRequest(credentials)
@@ -78,25 +99,25 @@ export function AuthProvider({ children }) {
     localStorage.setItem(TOKEN_STORAGE_KEY, receivedToken)
     localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(receivedUser))
     const greeting = receivedUser?.role === 'ADMIN' 
-      ? 'админ' 
-      : receivedUser?.name ?? receivedUser?.username ?? 'гость'
-    showToast(`Добро пожаловать, ${greeting}!`, 'success')
+      ? (language === 'kk' ? 'админ' : 'админ')
+      : receivedUser?.name ?? receivedUser?.username ?? (language === 'kk' ? 'қонақ' : 'гость')
+    showToast(`${t.welcome}, ${greeting}!`, 'success')
     closeAuthModal()
-  }, [closeAuthModal])
+  }, [closeAuthModal, t, language])
 
   const register = useCallback(async ({ email, password, name, confirmPassword }) => {
     await registerRequest({ email, password, name, confirmPassword })
-    showToast('Аккаунт успешно создан! Теперь войдите в систему.', 'success')
+    showToast(t.accountCreated, 'success')
     setAuthView('login')
-  }, [])
+  }, [t])
 
   const logout = useCallback(() => {
     setToken(null)
     setUser(null)
     localStorage.removeItem(TOKEN_STORAGE_KEY)
     localStorage.removeItem(USER_STORAGE_KEY)
-    showToast('Вы вышли из аккаунта', 'success')
-  }, [])
+    showToast(t.loggedOut, 'success')
+  }, [t])
 
   const value = useMemo(
     () => ({

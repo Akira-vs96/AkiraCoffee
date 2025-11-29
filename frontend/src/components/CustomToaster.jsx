@@ -16,7 +16,7 @@ export default function CustomToaster() {
         success: {
           duration: 1500, // Явно указываем для success
           iconTheme: {
-            primary: '#c08a4c',
+            primary: '#a45a32',
             secondary: '#fff',
           },
           style: {

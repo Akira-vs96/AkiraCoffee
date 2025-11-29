@@ -2,7 +2,9 @@ import logging
 
 from flask import Blueprint, request, jsonify, session
 
-from app.models.comment import Comment
+from app.services.comment_service import CommentService
+from app.utils.language import get_language_from_request
+from app.utils.translations import get_message
 
 comments_bp = Blueprint('comments', __name__)
 logger = logging.getLogger(__name__)
@@ -14,9 +16,9 @@ def get_comments():
         limit = request.args.get('limit', type=int)
         filter_by = request.args.get('filter', 'all')
 
-        # Показываем все комментарии (approved), так как они сразу публикуются
-        comments = Comment.get_all(limit, filter_by)
-        stats = Comment.get_stats()
+        # Получаем комментарии через сервис
+        comments = CommentService.get_comments(limit, filter_by)
+        stats = CommentService.get_comment_stats()
 
         return jsonify({
             'success': True,
@@ -26,44 +28,48 @@ def get_comments():
         })
     except Exception:
         logger.exception("Error in get_comments")
-        return jsonify({'success': False, 'message': 'Ошибка при получении комментариев'}), 500
+        lang = get_language_from_request(request)
+        return jsonify({'success': False, 'message': get_message('comments_error', lang)}), 500
 
 # Добавить комментарий
 @comments_bp.route('/comments', methods=['POST'])
 def add_comment():
+    lang = get_language_from_request(request)
     if 'user_id' not in session:
-        return jsonify({'success': False, 'message': 'Требуется авторизация'})
+        return jsonify({'success': False, 'message': get_message('auth_required', lang)})
     
     data = request.get_json(silent=True) or {}
-    text = data.get('text', '').strip()
-    rating = data.get('rating', 5)
     
-    if not text:
-        return jsonify({'success': False, 'message': 'Введите текст комментария'}), 400
+    # Валидация данных комментария через сервис
+    is_valid, error_key, validated_data = CommentService.validate_comment_data(data, lang)
+    if not is_valid:
+        return jsonify({'success': False, 'message': get_message(error_key, lang)}), 400
     
-    if len(text) < 10:
-        return jsonify({'success': False, 'message': 'Комментарий должен содержать минимум 10 символов'}), 400
-    
-    if rating < 1 or rating > 5:
-        return jsonify({'success': False, 'message': 'Рейтинг должен быть от 1 до 5'}), 400
-    
-    success = Comment.create(session['user_id'], session['username'], text, rating)
+    # Создание комментария через сервис
+    success = CommentService.create_comment(
+        session['user_id'], 
+        session['username'], 
+        validated_data['text'], 
+        validated_data['rating']
+    )
     
     if success:
-        return jsonify({'success': True, 'message': 'Комментарий успешно добавлен!'})
-    return jsonify({'success': False, 'message': 'Ошибка при добавлении комментария'}), 500
+        return jsonify({'success': True, 'message': get_message('comment_added', lang)})
+    return jsonify({'success': False, 'message': get_message('comment_error', lang)}), 500
 
 # Админские endpoints
 @comments_bp.route('/admin/comments', methods=['GET'])
 def get_admin_comments():
+    lang = get_language_from_request(request)
     # Проверяем, что пользователь - админ
     if 'user_id' not in session or session.get('username') != 'Akira':
-        return jsonify({'success': False, 'message': 'Доступ запрещен'})
+        return jsonify({'success': False, 'message': get_message('access_denied', lang)}), 403
     
     try:
-        pending_comments = Comment.get_pending()
-        all_comments = Comment.get_all(limit=50)
-        stats = Comment.get_stats()
+        # Получаем комментарии через сервис
+        pending_comments = CommentService.get_pending_comments()
+        all_comments = CommentService.get_all_comments_for_admin(limit=50)
+        stats = CommentService.get_comment_stats()
         
         return jsonify({
             'success': True,
@@ -74,37 +80,31 @@ def get_admin_comments():
         })
     except Exception:
         logger.exception("Error in get_admin_comments")
-        return jsonify({'success': False, 'message': 'Ошибка при получении комментариев'}), 500
+        lang = get_language_from_request(request)
+        return jsonify({'success': False, 'message': get_message('comments_error', lang)}), 500
 
 @comments_bp.route('/admin/comments/<int:comment_id>/approve', methods=['POST'])
 def approve_comment(comment_id):
+    lang = get_language_from_request(request)
     if 'user_id' not in session or session.get('username') != 'Akira':
-        return jsonify({'success': False, 'message': 'Доступ запрещен'})
+        return jsonify({'success': False, 'message': get_message('access_denied', lang)}), 403
     
-    success = Comment.update_status(comment_id, 'approved')
+    # Одобрение комментария через сервис
+    success = CommentService.approve_comment(comment_id)
     
     if success:
-        return jsonify({'success': True, 'message': 'Комментарий одобрен'})
-    return jsonify({'success': False, 'message': 'Ошибка при одобрении комментария'}), 500
+        return jsonify({'success': True, 'message': get_message('comment_approved', lang)})
+    return jsonify({'success': False, 'message': get_message('comment_error', lang)}), 500
 
 @comments_bp.route('/admin/comments/<int:comment_id>/reject', methods=['POST'])
 def reject_comment(comment_id):
+    lang = get_language_from_request(request)
     if 'user_id' not in session or session.get('username') != 'Akira':
-        return jsonify({'success': False, 'message': 'Доступ запрещен'})
+        return jsonify({'success': False, 'message': get_message('access_denied', lang)}), 403
     
-    success = Comment.update_status(comment_id, 'rejected')
+    # Отклонение комментария через сервис
+    success = CommentService.reject_comment(comment_id)
     
     if success:
-        return jsonify({'success': True, 'message': 'Комментарий отклонен'})
-    return jsonify({'success': False, 'message': 'Ошибка при отклонении комментария'}), 500
-
-@comments_bp.route('/admin/comments/<int:comment_id>', methods=['DELETE'])
-def delete_comment(comment_id):
-    if 'user_id' not in session or session.get('username') != 'Akira':
-        return jsonify({'success': False, 'message': 'Доступ запрещен'})
-    
-    success = Comment.delete(comment_id)
-    
-    if success:
-        return jsonify({'success': True, 'message': 'Комментарий удален'})
-    return jsonify({'success': False, 'message': 'Ошибка при удалении комментария'}), 500
+        return jsonify({'success': True, 'message': get_message('comment_rejected', lang)})
+    return jsonify({'success': False, 'message': get_message('comment_error', lang)}), 500

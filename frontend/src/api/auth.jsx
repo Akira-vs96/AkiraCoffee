@@ -14,8 +14,9 @@ export async function registerUser(payload) {
   return extractData(api.post('/auth/register', backendPayload), 'Не удалось зарегистрироваться')
 }
 
-export async function fetchProfile() {
-  const data = await extractData(api.get('/auth/user'), 'Не удалось получить профиль')
+export async function fetchProfile(signal) {
+  const config = signal ? { signal } : {}
+  const data = await extractData(api.get('/auth/user', config), 'Не удалось получить профиль')
   // Возвращаем user из ответа, если он есть
   return data?.user || data
 }

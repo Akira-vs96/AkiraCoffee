@@ -26,8 +26,4 @@ export async function updateCommentStatus(id, status) {
   )
 }
 
-export async function deleteComment(id) {
-  return extractData(api.delete(`/admin/comments/${id}`), 'Не удалось удалить отзыв')
-}
-
 

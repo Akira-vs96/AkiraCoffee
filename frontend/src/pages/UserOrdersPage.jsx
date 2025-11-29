@@ -26,6 +26,8 @@ import {
   ListItemText,
   Alert,
   CircularProgress,
+  useMediaQuery,
+  useTheme,
 } from '@mui/material'
 import {
   ShoppingBag as ShoppingBagIcon,
@@ -36,8 +38,11 @@ import {
   Schedule as ScheduleIcon,
 } from '@mui/icons-material'
 import { useAuth } from '../context/AuthContext'
+import { useLanguage } from '../context/LanguageContext'
+import { translations } from '../constants/translations'
+import { formatDate } from '../utils/dateFormatter'
 import { fetchUserOrders, cancelOrder } from '../api/orders'
-import { fetchUserBookings, cancelBooking } from '../api/bookings'
+import { cancelBooking } from '../api/bookings'
 
 function TabPanel({ children, value, index, ...other }) {
   return (
@@ -48,7 +53,11 @@ function TabPanel({ children, value, index, ...other }) {
 }
 
 export default function UserOrdersPage() {
+  const theme = useTheme()
+  const isMobile = useMediaQuery(theme.breakpoints.down('sm'))
   const { isLoggedIn, user, openAuthModal } = useAuth()
+  const { language } = useLanguage()
+  const t = translations[language] || translations['kk']
   const navigate = useNavigate()
   const [orders, setOrders] = useState([])
   const [bookings, setBookings] = useState([])
@@ -57,6 +66,9 @@ export default function UserOrdersPage() {
   const [cancelDialog, setCancelDialog] = useState({ open: false, type: null, id: null })
 
   useEffect(() => {
+    let isMounted = true
+    const abortController = new AbortController()
+    
     if (!isLoggedIn) {
       openAuthModal('login')
       return
@@ -65,17 +77,31 @@ export default function UserOrdersPage() {
     async function loadData() {
       try {
         setIsLoading(true)
-        const [ordersData, bookingsData] = await Promise.all([fetchUserOrders(), fetchUserBookings()])
-        setOrders(ordersData?.food_orders ?? ordersData?.orders ?? [])
-        setBookings(bookingsData?.table_bookings ?? bookingsData?.bookings ?? [])
+        // Один запрос к /my-orders возвращает и заказы, и бронирования
+        const data = await fetchUserOrders({ signal: abortController.signal })
+        if (isMounted && !abortController.signal.aborted) {
+          setOrders(data?.food_orders ?? data?.orders ?? [])
+          setBookings(data?.table_bookings ?? data?.bookings ?? [])
+        }
       } catch (error) {
-        // ошибка уже обработана
+        // Игнорируем ошибки отмены запросов
+        if (error.name === 'AbortError' || error.name === 'CanceledError' || (error.response?.status === 0)) {
+          return
+        }
+        // ошибка уже обработана в api utils
       } finally {
-        setIsLoading(false)
+        if (isMounted && !abortController.signal.aborted) {
+          setIsLoading(false)
+        }
       }
     }
 
     void loadData()
+    
+    return () => {
+      isMounted = false
+      abortController.abort()
+    }
   }, [isLoggedIn, openAuthModal])
 
   const handleCancelOrder = async () => {
@@ -83,7 +109,7 @@ export default function UserOrdersPage() {
     try {
       await cancelOrder(cancelDialog.id)
       setOrders((prev) => prev.filter((order) => order.id !== cancelDialog.id))
-      showToast('Заказ отменен', 'success')
+      showToast(t.orderCancelled, 'success')
       setCancelDialog({ open: false, type: null, id: null })
     } catch (error) {
       // ошибка уже обработана
@@ -95,7 +121,7 @@ export default function UserOrdersPage() {
     try {
       await cancelBooking(cancelDialog.id)
       setBookings((prev) => prev.filter((booking) => booking.id !== cancelDialog.id))
-      showToast('Бронирование отменено', 'success')
+      showToast(t.bookingCancelled, 'success')
       setCancelDialog({ open: false, type: null, id: null })
     } catch (error) {
       // ошибка уже обработана
@@ -105,7 +131,7 @@ export default function UserOrdersPage() {
   const handleOrderFood = (bookingId) => {
     localStorage.setItem('active_booking_id', bookingId)
     navigate('/menu')
-    showToast('Выберите блюда из меню. Заказ будет привязан к вашему бронированию.', 'success')
+    showToast(t.selectDishesMessage, 'success')
   }
 
   const isBookingActive = (booking) => {
@@ -147,59 +173,76 @@ export default function UserOrdersPage() {
     }
   }
 
+  const getStatusLabel = (status) => {
+    const statusMap = {
+      'pending': t.statusPending,
+      'in_progress': t.statusInProgress,
+      'served': t.statusServed,
+      'cancelled': t.statusCancelled,
+      'confirmed': t.statusConfirmed,
+      'completed': t.statusCompleted,
+      'approved': t.statusApproved,
+      'rejected': t.statusRejected,
+    }
+    return statusMap[status] || status || t.statusPending
+  }
+
+  // Используем утилиту для форматирования даты
+  const formatDateOnly = (dateString) => formatDate(dateString, language)
+
   if (!isLoggedIn) {
     return null
   }
 
   return (
-    <Container maxWidth="lg" sx={{ pt: 12, pb: 4 }}>
-      <Box sx={{ mb: 4 }}>
+    <Container maxWidth="lg" sx={{ pt: { xs: 10, sm: 12 }, pb: 4, px: { xs: 2, sm: 3 } }}>
+      <Box sx={{ mb: { xs: 3, sm: 4 } }}>
         <Fade in={true} timeout={600}>
           <Typography
             variant="overline"
             sx={{
-              letterSpacing: '0.4em',
+              letterSpacing: { xs: '0.2em', sm: '0.4em' },
               color: 'primary.main',
-              fontSize: '0.75rem',
+              fontSize: { xs: '0.65rem', sm: '0.75rem' },
               display: 'block',
               mb: 1,
             }}
-          >
-            Личный кабинет
+            >
+            {t.personalCabinet}
           </Typography>
         </Fade>
         <Fade in={true} timeout={800}>
-          <Typography variant="h3" component="h1" sx={{ mb: 2, fontWeight: 700, fontFamily: '"Playfair Display", serif' }}>
-            Мои заказы и бронирования
+          <Typography variant="h3" component="h1" sx={{ mb: 2, fontWeight: 700, fontSize: { xs: '1.75rem', sm: '2.25rem', md: '3rem' } }}>
+            {t.myOrdersAndBookings}
           </Typography>
         </Fade>
       </Box>
 
-      <Paper elevation={2} sx={{ borderRadius: 3, overflow: 'hidden' }}>
+      <Paper elevation={2} sx={{ borderRadius: { xs: 2, sm: 3 }, overflow: 'hidden' }}>
         <Tabs
           value={activeTab}
           onChange={(e, newValue) => setActiveTab(newValue)}
+          variant={isMobile ? 'fullWidth' : 'standard'}
           sx={{
             borderBottom: 1,
             borderColor: 'divider',
             '& .MuiTab-root': {
               textTransform: 'none',
               fontWeight: 600,
-              fontSize: '1rem',
+              fontSize: { xs: '0.875rem', sm: '1rem' },
+              minHeight: { xs: 64, sm: 72 },
             },
           }}
         >
           <Tab
-            icon={<ShoppingBagIcon />}
+            icon={<ShoppingBagIcon sx={{ fontSize: { xs: 18, sm: 20 } }} />}
             iconPosition="start"
-            label={`Заказы (${orders.length})`}
-            sx={{ minHeight: 72 }}
+            label={`${t.ordersTab} (${orders.length})`}
           />
           <Tab
-            icon={<EventSeatIcon />}
+            icon={<EventSeatIcon sx={{ fontSize: { xs: 18, sm: 20 } }} />}
             iconPosition="start"
-            label={`Бронирования (${bookings.length})`}
-            sx={{ minHeight: 72 }}
+            label={`${t.bookingsTab} (${bookings.length})`}
           />
         </Tabs>
 
@@ -218,12 +261,12 @@ export default function UserOrdersPage() {
                         p: 6,
                         textAlign: 'center',
                         borderRadius: 2,
-                        background: 'linear-gradient(to bottom right, rgba(192, 138, 76, 0.05), rgba(192, 138, 76, 0.02))',
+                        background: 'linear-gradient(135deg, rgba(164, 90, 50, 0.08), rgba(212, 165, 116, 0.12))',
                       }}
                     >
                       <ShoppingBagIcon sx={{ fontSize: 64, color: 'text.secondary', mb: 2, opacity: 0.5 }} />
                       <Typography variant="body1" color="text.secondary">
-                        У вас пока нет заказов
+                        {t.noOrders}
                       </Typography>
                     </Paper>
                   </Fade>
@@ -246,36 +289,37 @@ export default function UserOrdersPage() {
                             },
                           }}
                         >
-                          <CardContent sx={{ p: 3 }}>
-                            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 2 }}>
-                              <Box>
-                                <Typography variant="h5" component="h3" sx={{ mb: 1, fontWeight: 600 }}>
-                                  Заказ #{order.id}
+                          <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
+                            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 2, flexDirection: { xs: 'column', sm: 'row' }, gap: { xs: 2, sm: 0 } }}>
+                              <Box sx={{ flex: 1 }}>
+                                <Typography variant="h5" component="h3" sx={{ mb: 1, fontWeight: 600, fontSize: { xs: '1.1rem', sm: '1.25rem' } }}>
+                                  {t.orderNumber.replace('{id}', order.id)}
                                 </Typography>
-                                <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                        {new Date(order.created_at).toLocaleString('ru-RU')}
+                                <Typography variant="body2" color="text.secondary" sx={{ mb: 1, fontSize: { xs: '0.875rem', sm: '0.9375rem' } }}>
+                        {formatDateOnly(order.created_at)}
                                 </Typography>
                                 <Chip
                                   icon={getStatusIcon(order.status || 'pending')}
-                                  label={order.status || 'pending'}
+                                  label={getStatusLabel(order.status || 'pending')}
                                   color={getStatusColor(order.status || 'pending')}
                                   sx={{ mt: 1 }}
+                                  size={isMobile ? 'small' : 'medium'}
                                 />
                               </Box>
-                              <Box sx={{ textAlign: 'right' }}>
-                                <Typography variant="h4" sx={{ fontWeight: 700, color: 'primary.main', mb: 1 }}>
-                        {order.total_price?.toFixed(2) || '0.00'} тг
+                              <Box sx={{ textAlign: { xs: 'left', sm: 'right' }, width: { xs: '100%', sm: 'auto' } }}>
+                                <Typography variant="h4" sx={{ fontWeight: 700, color: 'primary.main', mb: 1, fontSize: { xs: '1.5rem', sm: '2rem' } }}>
+                        {order.total_price?.toFixed(2) || '0.00'} {t.tenge}
                                 </Typography>
                       {order.status !== 'cancelled' && order.status !== 'served' && (
                                   <Button
                                     variant="outlined"
                                     color="error"
-                                    size="small"
+                                    size={isMobile ? 'small' : 'medium'}
                                     startIcon={<CancelIcon />}
                                     onClick={() => setCancelDialog({ open: true, type: 'order', id: order.id })}
-                                    sx={{ textTransform: 'none' }}
+                                    sx={{ textTransform: 'none', fontSize: { xs: '0.875rem', sm: '1rem' }, width: { xs: '100%', sm: 'auto' } }}
                         >
-                                    Отменить
+                                    {t.cancelOrder}
                                   </Button>
                       )}
                               </Box>
@@ -288,7 +332,7 @@ export default function UserOrdersPage() {
                                     <ListItem key={idx} sx={{ px: 0 }}>
                                       <ListItemText
                                         primary={`${item.quantity} × ${item.name}`}
-                                        secondary={`${(item.price * item.quantity).toFixed(2)} тг`}
+                                        secondary={`${(item.price * item.quantity).toFixed(2)} ${t.tenge}`}
                                       />
                                     </ListItem>
                       ))}
@@ -313,12 +357,12 @@ export default function UserOrdersPage() {
                         p: 6,
                         textAlign: 'center',
                         borderRadius: 2,
-                        background: 'linear-gradient(to bottom right, rgba(192, 138, 76, 0.05), rgba(192, 138, 76, 0.02))',
+                        background: 'linear-gradient(135deg, rgba(164, 90, 50, 0.08), rgba(212, 165, 116, 0.12))',
                       }}
                     >
                       <EventSeatIcon sx={{ fontSize: 64, color: 'text.secondary', mb: 2, opacity: 0.5 }} />
                       <Typography variant="body1" color="text.secondary">
-                        У вас пока нет бронирований
+                        {t.noBookings}
                       </Typography>
                     </Paper>
                   </Fade>
@@ -341,47 +385,48 @@ export default function UserOrdersPage() {
                             },
                           }}
                         >
-                          <CardContent sx={{ p: 3 }}>
-                            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 2 }}>
-                              <Box>
-                                <Typography variant="h5" component="h3" sx={{ mb: 1, fontWeight: 600 }}>
-                                  Бронирование #{booking.id}
+                          <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
+                            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 2, flexDirection: { xs: 'column', sm: 'row' }, gap: { xs: 2, sm: 0 } }}>
+                              <Box sx={{ flex: 1 }}>
+                                <Typography variant="h5" component="h3" sx={{ mb: 1, fontWeight: 600, fontSize: { xs: '1.1rem', sm: '1.25rem' } }}>
+                                  {t.bookingNumber.replace('{id}', booking.id)}
                                 </Typography>
-                                <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
-                      Дата: {booking.booking_date || booking.date} в {booking.booking_time || booking.time}
+                                <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5, fontSize: { xs: '0.875rem', sm: '0.9375rem' } }}>
+                      {t.dateLabel}: {formatDateOnly(booking.booking_date || booking.date)} {language === 'kk' ? 'сағат' : 'в'} {booking.booking_time || booking.time}
                                 </Typography>
-                                <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                      Гостей: {booking.guests} | Тип столика: {booking.table_type || 'standard'}
+                                <Typography variant="body2" color="text.secondary" sx={{ mb: 1, fontSize: { xs: '0.875rem', sm: '0.9375rem' } }}>
+                      {t.guestsLabel}: {booking.guests}
                                 </Typography>
                                 <Chip
                                   icon={getStatusIcon(booking.status || 'confirmed')}
-                                  label={booking.status || 'confirmed'}
+                                  label={getStatusLabel(booking.status || 'confirmed')}
                                   color={getStatusColor(booking.status || 'confirmed')}
+                                  size={isMobile ? 'small' : 'medium'}
                                 />
                               </Box>
-                              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, alignItems: 'flex-end' }}>
+                              <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'column' }, gap: 1, alignItems: { xs: 'stretch', sm: 'flex-end' }, width: { xs: '100%', sm: 'auto' } }}>
                     {isBookingActive(booking) && (
                                   <Button
                                     variant="contained"
                                     color="primary"
-                                    size="small"
+                                    size={isMobile ? 'small' : 'medium'}
                                     startIcon={<RestaurantIcon />}
                         onClick={() => handleOrderFood(booking.id)}
-                                    sx={{ textTransform: 'none' }}
+                                    sx={{ textTransform: 'none', fontSize: { xs: '0.875rem', sm: '1rem' }, width: { xs: '100%', sm: 'auto' } }}
                       >
-                        Заказать еду
+                        {t.orderFood}
                                   </Button>
                     )}
                     {booking.status !== 'cancelled' && (
                                   <Button
                                     variant="outlined"
                                     color="error"
-                                    size="small"
+                                    size={isMobile ? 'small' : 'medium'}
                                     startIcon={<CancelIcon />}
                                     onClick={() => setCancelDialog({ open: true, type: 'booking', id: booking.id })}
-                                    sx={{ textTransform: 'none' }}
+                                    sx={{ textTransform: 'none', fontSize: { xs: '0.875rem', sm: '1rem' }, width: { xs: '100%', sm: 'auto' } }}
                       >
-                        Отменить бронь
+                        {t.cancelBooking}
                                   </Button>
                     )}
                               </Box>
@@ -398,23 +443,41 @@ export default function UserOrdersPage() {
         )}
       </Paper>
 
-      <Dialog open={cancelDialog.open} onClose={() => setCancelDialog({ open: false, type: null, id: null })}>
-        <DialogTitle>Подтверждение отмены</DialogTitle>
+      <Dialog 
+        open={cancelDialog.open} 
+        onClose={() => setCancelDialog({ open: false, type: null, id: null })}
+        fullWidth
+        maxWidth="sm"
+        PaperProps={{
+          sx: {
+            m: { xs: 2, sm: 3 },
+            borderRadius: { xs: 2, sm: 3 },
+          },
+        }}
+      >
+        <DialogTitle sx={{ fontSize: { xs: '1.1rem', sm: '1.25rem' } }}>{t.cancelConfirm}</DialogTitle>
         <DialogContent>
-          <DialogContentText>
-            Вы уверены, что хотите отменить {cancelDialog.type === 'order' ? 'заказ' : 'бронирование'}?
+          <DialogContentText sx={{ fontSize: { xs: '0.875rem', sm: '1rem' } }}>
+            {t.cancelConfirmText.replace('{type}', cancelDialog.type === 'order' ? t.orderType : t.bookingType)}
           </DialogContentText>
         </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setCancelDialog({ open: false, type: null, id: null })} color="inherit">
-            Отмена
+        <DialogActions sx={{ px: { xs: 2, sm: 3 }, pb: { xs: 2, sm: 3 }, flexDirection: { xs: 'column', sm: 'row' }, gap: 1 }}>
+          <Button 
+            onClick={() => setCancelDialog({ open: false, type: null, id: null })} 
+            color="inherit"
+            fullWidth={isMobile}
+            sx={{ order: { xs: 2, sm: 1 } }}
+          >
+            {t.cancel}
           </Button>
           <Button
             onClick={cancelDialog.type === 'order' ? handleCancelOrder : handleCancelBooking}
             color="error"
             variant="contained"
+            fullWidth={isMobile}
+            sx={{ order: { xs: 1, sm: 2 } }}
           >
-            Отменить
+            {cancelDialog.type === 'order' ? t.cancelOrder : t.cancelBooking}
           </Button>
         </DialogActions>
       </Dialog>

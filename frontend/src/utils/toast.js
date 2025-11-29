@@ -25,7 +25,7 @@ export function showToast(message, type = 'success', options = {}) {
         ...toastOptions,
         duration: FIXED_DURATION, // Явно указываем duration
         iconTheme: {
-          primary: '#c08a4c',
+          primary: '#a45a32',
           secondary: '#fff',
         },
       })

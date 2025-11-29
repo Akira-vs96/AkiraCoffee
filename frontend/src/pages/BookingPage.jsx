@@ -28,6 +28,8 @@ import {
 } from '@mui/icons-material'
 import { createBooking } from '../api/bookings'
 import { useAuth } from '../context/AuthContext'
+import { useLanguage } from '../context/LanguageContext'
+import { translations } from '../constants/translations'
 
 const initialForm = {
   name: '',
@@ -40,6 +42,8 @@ const initialForm = {
 
 export default function BookingPage() {
   const { isLoggedIn, user, openAuthModal } = useAuth()
+  const { language } = useLanguage()
+  const t = translations[language] || translations['kk']
   const [form, setForm] = useState(initialForm)
   const [isLoading, setIsLoading] = useState(false)
 
@@ -63,7 +67,7 @@ export default function BookingPage() {
     // Валидация количества гостей на клиенте
     const guestsNum = Number(form.guests) || 0
     if (guestsNum < 1 || guestsNum > 12) {
-      showToast('Количество гостей должно быть от 1 до 12', 'error')
+      showToast(t.guestsError, 'error')
       return
     }
     
@@ -76,12 +80,12 @@ export default function BookingPage() {
       maxDate.setDate(maxDate.getDate() + 8)
       
       if (bookingDate < today) {
-        showToast('Нельзя забронировать столик на прошедшую дату', 'error')
+        showToast(t.pastDateError, 'error')
         return
       }
       
       if (bookingDate > maxDate) {
-        showToast('Можно забронировать столик максимум на 8 дней вперед', 'error')
+        showToast(t.futureDateError, 'error')
         return
       }
     }
@@ -90,7 +94,7 @@ export default function BookingPage() {
     if (form.time) {
       const [hours] = form.time.split(':').map(Number)
       if (hours < 8 || hours > 22) {
-        showToast('Время бронирования должно быть с 08:00 до 22:00', 'error')
+        showToast(t.timeError, 'error')
         return
       }
     }
@@ -102,7 +106,7 @@ export default function BookingPage() {
         guests: guestsNum,
       }
       await createBooking(bookingData)
-      showToast('Бронирование отправлено. Мы свяжемся с вами в ближайшее время.', 'success')
+      showToast(t.bookingSuccess, 'success')
       setForm({
         ...initialForm,
         name: user?.name ?? user?.username ?? '',
@@ -123,18 +127,18 @@ export default function BookingPage() {
               p: 6,
               textAlign: 'center',
               borderRadius: 3,
-              background: 'linear-gradient(to bottom right, rgba(192, 138, 76, 0.05), rgba(192, 138, 76, 0.02))',
+              background: 'linear-gradient(135deg, rgba(164, 90, 50, 0.08), rgba(212, 165, 116, 0.12))',
             }}
           >
             <RestaurantIcon sx={{ fontSize: 64, color: 'primary.main', mb: 2 }} />
             <Typography variant="h4" component="h1" sx={{ mb: 2, fontWeight: 700 }}>
-              Бронирование столика
+              {t.bookingTable}
             </Typography>
             <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
-          Войдите в личный кабинет, чтобы оформить бронь и отслеживать статус в реальном времени.
+          {t.bookingTableDescription2}
             </Typography>
             <Button variant="contained" color="primary" size="large" onClick={() => openAuthModal('login')}>
-          Войти и продолжить
+          {t.loginToContinue}
             </Button>
           </Paper>
         </Fade>
@@ -146,28 +150,28 @@ export default function BookingPage() {
   maxDate.setDate(maxDate.getDate() + 8)
 
   return (
-    <Container maxWidth="lg" sx={{ pt: 12, pb: 4 }}>
-      <Grid container spacing={4}>
+    <Container maxWidth="lg" sx={{ pt: { xs: 10, sm: 12 }, pb: 4, px: { xs: 2, sm: 3 } }}>
+      <Grid container spacing={{ xs: 3, sm: 4 }}>
         <Grid item xs={12} lg={7}>
           <Fade in={true} timeout={600}>
-            <Box sx={{ mb: 4 }}>
+            <Box sx={{ mb: { xs: 3, sm: 4 } }}>
               <Typography
                 variant="overline"
                 sx={{
-                  letterSpacing: '0.4em',
+                  letterSpacing: { xs: '0.2em', sm: '0.4em' },
                   color: 'primary.main',
-                  fontSize: '0.75rem',
+                  fontSize: { xs: '0.65rem', sm: '0.75rem' },
                   display: 'block',
                   mb: 1,
                 }}
               >
                 Akira Coffee
               </Typography>
-              <Typography variant="h3" component="h1" sx={{ mb: 2, fontWeight: 700, fontFamily: '"Playfair Display", serif' }}>
-                Забронировать стол
+              <Typography variant="h3" component="h1" sx={{ mb: { xs: 1, sm: 2 }, fontWeight: 700, fontSize: { xs: '1.75rem', sm: '2.25rem', md: '3rem' } }}>
+                {t.bookTableTitle}
               </Typography>
-              <Typography variant="body1" color="text.secondary">
-            Мы подготовим идеальное место к вашему приезду. Укажите желаемую дату, время и количество гостей.
+              <Typography variant="body1" color="text.secondary" sx={{ fontSize: { xs: '0.875rem', sm: '1rem' } }}>
+            {t.bookTableDescription}
               </Typography>
             </Box>
           </Fade>
@@ -176,17 +180,17 @@ export default function BookingPage() {
             <Paper
               elevation={2}
               sx={{
-                p: 4,
-                borderRadius: 3,
-                background: 'linear-gradient(to bottom right, rgba(192, 138, 76, 0.05), rgba(192, 138, 76, 0.02))',
+                p: { xs: 2, sm: 3, md: 4 },
+                borderRadius: { xs: 2, sm: 3 },
+                background: 'linear-gradient(135deg, rgba(164, 90, 50, 0.05), rgba(212, 165, 116, 0.08))',
               }}
             >
               <form onSubmit={handleSubmit}>
-                <Grid container spacing={3}>
+                <Grid container spacing={{ xs: 2, sm: 3 }}>
                   <Grid item xs={12}>
                     <TextField
                       fullWidth
-                      label="Имя"
+                      label={t.name}
               name="name"
               required
               value={form.name}
@@ -204,7 +208,7 @@ export default function BookingPage() {
                   <Grid item xs={12} sm={6}>
                     <TextField
                       fullWidth
-                      label="Телефон"
+                      label={t.phone}
                       name="phone"
                 type="tel"
                 required
@@ -223,7 +227,7 @@ export default function BookingPage() {
                   <Grid item xs={12} sm={6}>
                     <TextField
                       fullWidth
-                      label="Количество гостей"
+                      label={t.guests}
                       name="guests"
                 type="number"
                       required
@@ -244,7 +248,7 @@ export default function BookingPage() {
                   <Grid item xs={12} sm={6}>
                     <TextField
                       fullWidth
-                      label="Дата"
+                      label={t.date}
                       name="date"
                 type="date"
                 required
@@ -270,7 +274,7 @@ export default function BookingPage() {
                   <Grid item xs={12} sm={6}>
                     <TextField
                       fullWidth
-                      label="Время"
+                      label={t.time}
                       name="time"
                 type="time"
                 required
@@ -296,13 +300,13 @@ export default function BookingPage() {
                   <Grid item xs={12}>
                     <TextField
                       fullWidth
-                      label="Пожелания"
+                      label={t.notes}
               name="notes"
                       multiline
               rows={4}
               value={form.notes}
               onChange={handleChange}
-                      placeholder="Расскажите о предпочтениях или особых событиях"
+                      placeholder={t.notesPlaceholder}
                       InputProps={{
                         startAdornment: (
                           <InputAdornment position="start" sx={{ alignSelf: 'flex-start', mt: 1 }}>
@@ -328,7 +332,7 @@ export default function BookingPage() {
                         fontSize: '1rem',
                       }}
                     >
-            {isLoading ? 'Отправляем...' : 'Подтвердить бронь'}
+            {isLoading ? t.submittingBooking : t.submitBooking}
                     </Button>
                   </Grid>
                 </Grid>
@@ -343,7 +347,7 @@ export default function BookingPage() {
               <Card
                 sx={{
                   borderRadius: 3,
-                  background: 'linear-gradient(135deg, rgba(192, 138, 76, 0.1) 0%, rgba(192, 138, 76, 0.05) 100%)',
+                  background: 'linear-gradient(135deg, rgba(164, 90, 50, 0.12) 0%, rgba(212, 165, 116, 0.12) 100%)',
                   border: '1px solid',
                   borderColor: 'primary.light',
                 }}
@@ -360,17 +364,16 @@ export default function BookingPage() {
                       }}
                     >
                       <Typography variant="h5" component="h3" sx={{ mb: 2, fontWeight: 600 }}>
-                        Приватные дегустации
+                        {t.privateTastings}
                       </Typography>
                       <Typography variant="body2" color="text.secondary">
-                        Организуем персональные кофейные сетты, корпоративные мероприятия и праздники. Укажите в
-                        комментарии, если вам нужен персональный менеджер.
+                        {t.privateTastingsDesc}
                       </Typography>
                     </Paper>
                   </Zoom>
 
                   <Typography variant="h6" component="h4" sx={{ mb: 3, fontWeight: 600 }}>
-                    Контакты
+                    {t.contacts}
                   </Typography>
           
                   <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
@@ -391,10 +394,10 @@ export default function BookingPage() {
                         </Box>
                         <Box>
                           <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 0.5 }}>
-                            Адрес
+                            {t.address}
                           </Typography>
                           <Typography variant="body2" color="text.secondary">
-                  ул. Пушкина 11, Астана
+                  {t.addressValue}
                           </Typography>
                         </Box>
                       </Box>
@@ -417,7 +420,7 @@ export default function BookingPage() {
                         </Box>
                         <Box>
                           <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 0.5 }}>
-                            Телефон
+                            {t.phone}
                           </Typography>
                           <Button
                   href="tel:+77020823696" 
@@ -454,10 +457,10 @@ export default function BookingPage() {
                         </Box>
                         <Box>
                           <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 0.5 }}>
-                            Режим работы
+                            {t.workingHours}
                           </Typography>
                           <Typography variant="body2" color="text.secondary">
-                  Ежедневно с 08:00 до 23:00
+                  {t.workingHoursValue}
                           </Typography>
                         </Box>
                       </Box>

@@ -12,6 +12,10 @@ export async function extractData(promise, fallbackMessage) {
     const response = await promise
     return response.data
   } catch (error) {
+    // Не обрабатываем ошибки отмены запросов
+    if (error.name === 'AbortError' || error.name === 'CanceledError' || (error.code === 'ERR_CANCELED')) {
+      throw error
+    }
     handleApiError(error, fallbackMessage)
   }
 }

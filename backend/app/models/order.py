@@ -11,9 +11,14 @@ class Order:
     
     # --- УТИЛИТЫ ---
     @staticmethod
-    def get_all_menu_items():
-        """Получает все товары меню."""
-        return MenuItem.get_all()
+    def get_all_menu_items(lang='kk'):
+        """
+        Получает все товары меню.
+        
+        Args:
+            lang: Язык ('kk' или 'ru'), по умолчанию 'kk'
+        """
+        return MenuItem.get_all(lang)
 
     # --- ЛОГИКА ЗАКАЗОВ ЕДЫ/КОФЕ ---
 
@@ -417,20 +422,107 @@ class Order:
             conn.close()
 
     @staticmethod
-    def create_table_booking(user_id, date, time, guests, table_type):
+    def check_table_availability(date, time_str, table_type, booking_duration_hours=4.5):
+        """
+        Проверяет доступность столика с учетом:
+        - Бронирований (занимают столик на booking_duration_hours)
+        - Заказов кофе без брони (dine_in, занимают столик на booking_duration_hours)
+        
+        Args:
+            date: Дата бронирования (строка 'YYYY-MM-DD')
+            time_str: Время начала (строка 'HH:MM')
+            table_type: Тип столика
+            booking_duration_hours: Продолжительность бронирования в часах (по умолчанию 4.5 = среднее между 3-6)
+        
+        Returns:
+            tuple: (is_available, reason) где reason - причина недоступности или None
+        """
         conn = get_db_connection()
         try:
             c = conn.cursor()
             
-            # Проверка доступности столика (Упрощенная проверка)
-            c.execute('''
-                SELECT id FROM table_bookings 
-                WHERE booking_date = ? AND booking_time = ? AND table_type = ? AND status = 'confirmed'
-            ''', (date, time, table_type))
+            # Преобразуем дату и время в datetime
+            booking_start = datetime.strptime(f"{date} {time_str}", '%Y-%m-%d %H:%M')
+            booking_end = booking_start + timedelta(hours=booking_duration_hours)
             
-            existing_booking = c.fetchone()
-            if existing_booking:
-                return None
+            # 1. Проверяем пересечения с существующими бронированиями
+            c.execute('''
+                SELECT id, booking_date, booking_time 
+                FROM table_bookings 
+                WHERE booking_date = ? AND table_type = ? AND status = 'confirmed'
+            ''', (date, table_type))
+            
+            existing_bookings = c.fetchall()
+            for booking in existing_bookings:
+                booking_id, booking_date_str, booking_time_str = booking
+                existing_start = datetime.strptime(f"{booking_date_str} {booking_time_str}", '%Y-%m-%d %H:%M')
+                existing_end = existing_start + timedelta(hours=booking_duration_hours)
+                
+                # Проверяем пересечение временных интервалов
+                if not (booking_end <= existing_start or booking_start >= existing_end):
+                    return False, f"Столик уже забронирован на это время"
+            
+            # 2. Проверяем пересечения с заказами кофе без брони (dine_in)
+            # Заказы кофе занимают столик с момента создания заказа (created_at) на booking_duration_hours
+            # Для заказов кофе без брони мы не знаем конкретный тип столика, поэтому проверяем все
+            # Это консервативный подход - считаем, что любой заказ кофе может занять любой столик
+            c.execute('''
+                SELECT fo.id, fo.created_at
+                FROM food_orders fo
+                WHERE fo.order_type = 'dine_in' 
+                AND fo.table_booking_id IS NULL
+                AND fo.status NOT IN ('cancelled', 'served')
+                AND date(fo.created_at) = date(?)
+            ''', (date,))
+            
+            dine_in_orders = c.fetchall()
+            for order in dine_in_orders:
+                order_id, created_at_str = order
+                
+                # Время начала занятия столика = created_at (когда заказ был сделан)
+                # Парсим created_at (может быть в формате 'YYYY-MM-DD HH:MM:SS' или 'YYYY-MM-DD HH:MM:SS.ssssss')
+                try:
+                    if '.' in created_at_str:
+                        order_start = datetime.strptime(created_at_str.split('.')[0], '%Y-%m-%d %H:%M:%S')
+                    else:
+                        order_start = datetime.strptime(created_at_str, '%Y-%m-%d %H:%M:%S')
+                except ValueError:
+                    # Пробуем другой формат
+                    order_start = datetime.strptime(created_at_str[:19], '%Y-%m-%d %H:%M:%S')
+                
+                order_end = order_start + timedelta(hours=booking_duration_hours)
+                
+                # Проверяем пересечение временных интервалов
+                # Учитываем, что заказ кофе может быть сделан в любое время дня
+                if not (booking_end <= order_start or booking_start >= order_end):
+                    return False, f"Столик занят заказом кофе на это время"
+            
+            return True, None
+            
+        except Exception as e:
+            logger.exception("Ошибка при проверке доступности столика")
+            return False, "Ошибка при проверке доступности"
+        finally:
+            conn.close()
+    
+    @staticmethod
+    def create_table_booking(user_id, date, time, guests, table_type, duration_hours=4.5):
+        """
+        Создает бронирование столика.
+        
+        Returns:
+            tuple: (booking_id, error_message) где booking_id - ID бронирования или None, 
+                   error_message - сообщение об ошибке или None
+        """
+        conn = get_db_connection()
+        try:
+            c = conn.cursor()
+            
+            # Проверка доступности столика с учетом продолжительности и заказов кофе
+            is_available, reason = Order.check_table_availability(date, time, table_type, duration_hours)
+            if not is_available:
+                logger.warning(f"Столик недоступен: {reason}")
+                return None, reason or "Столик недоступен на это время"
             
             c.execute('''
                 INSERT INTO table_bookings (user_id, booking_date, booking_time, guests, table_type, status, created_at)
@@ -439,11 +531,11 @@ class Order:
             
             booking_id = c.lastrowid
             conn.commit()
-            return booking_id
+            return booking_id, None
             
         except Exception as e:
             logger.exception("Ошибка при создании бронирования")
-            return None
+            return None, "Ошибка при создании бронирования"
         finally:
             conn.close()
 

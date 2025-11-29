@@ -26,10 +26,14 @@ import {
   Info as InfoIcon,
 } from '@mui/icons-material'
 import { useNotifications } from '../context/NotificationContext'
+import { useLanguage } from '../context/LanguageContext'
+import { translations } from '../constants/translations'
 import { showToast } from '../utils/toast'
 
 export default function NotificationSettings({ open, onClose }) {
   const { settings, updateSettings, toggleNotifications } = useNotifications()
+  const { language } = useLanguage()
+  const t = translations[language] || translations['kk']
 
   const handleToggle = () => {
     toggleNotifications()
@@ -60,12 +64,12 @@ export default function NotificationSettings({ open, onClose }) {
     updateSettings(defaultSettings)
     // Не показываем toast здесь, так как настройки могут быть отключены
     if (defaultSettings.enabled) {
-      showToast('Настройки сброшены', 'success', { duration: 2000 })
+      showToast(t.settingsReset, 'success', { duration: 2000 })
     }
   }
 
   const handleTestNotification = () => {
-    showToast('Это тестовое уведомление!', 'success')
+    showToast(t.testNotification, 'success')
   }
 
   return (
@@ -97,7 +101,7 @@ export default function NotificationSettings({ open, onClose }) {
             <SettingsIcon />
           </Box>
           <Typography variant="h5" component="h2" sx={{ fontWeight: 600 }}>
-            Настройки уведомлений
+            {t.notificationSettings}
           </Typography>
         </Box>
         <IconButton onClick={onClose} size="small">
@@ -129,12 +133,12 @@ export default function NotificationSettings({ open, onClose }) {
                 </Zoom>
                 <Box sx={{ flex: 1 }}>
                   <Typography variant="h6" sx={{ fontWeight: 600, mb: 0.5 }}>
-                    {settings.enabled ? 'Уведомления включены' : 'Уведомления выключены'}
+                    {settings.enabled ? t.notificationsEnabled : t.notificationsDisabled}
                   </Typography>
                   <Typography variant="body2" color="text.secondary">
                     {settings.enabled
-                      ? 'Вы будете получать уведомления о действиях'
-                      : 'Уведомления отключены. Вы не будете видеть сообщения'}
+                      ? t.notificationsEnabledDesc
+                      : t.notificationsDisabledDesc}
                   </Typography>
                 </Box>
               </Box>
@@ -173,10 +177,10 @@ export default function NotificationSettings({ open, onClose }) {
                     label={
                       <Box>
                         <Typography variant="body1" sx={{ fontWeight: 600, mb: 0.5 }}>
-                          Автоматическое закрытие
+                          {t.autoClose}
                         </Typography>
                         <Typography variant="caption" color="text.secondary">
-                          Уведомления будут закрываться автоматически через указанное время
+                          {t.autoCloseDesc}
                         </Typography>
                       </Box>
                     }
@@ -189,7 +193,7 @@ export default function NotificationSettings({ open, onClose }) {
                   <Fade in={settings.autoClose !== false} timeout={300}>
                     <Box sx={{ mb: 3 }}>
                       <Typography variant="body2" sx={{ mb: 2, fontWeight: 600 }}>
-                        Длительность показа: {settings.duration / 1000} сек
+                        {t.duration}: {settings.duration / 1000} {language === 'kk' ? 'сек' : 'сек'}
                       </Typography>
                       <Slider
                         value={settings.duration}
@@ -208,7 +212,7 @@ export default function NotificationSettings({ open, onClose }) {
                         sx={{
                           '& .MuiSlider-thumb': {
                             '&:hover': {
-                              boxShadow: '0 0 0 8px rgba(192, 138, 76, 0.16)',
+                              boxShadow: '0 0 0 8px rgba(164, 90, 50, 0.2)',
                             },
                           },
                           '& .MuiSlider-track': {
@@ -232,7 +236,7 @@ export default function NotificationSettings({ open, onClose }) {
                     onClick={handleTestNotification}
                     sx={{ textTransform: 'none', fontWeight: 600 }}
                   >
-                    Отправить тестовое уведомление
+                    {t.sendTestNotification}
                   </Button>
                 </Box>
               </Box>
@@ -244,7 +248,7 @@ export default function NotificationSettings({ open, onClose }) {
           {/* Информация */}
           <Alert severity="info" icon={<InfoIcon />} sx={{ borderRadius: 2 }}>
             <Typography variant="body2">
-              Настройки сохраняются автоматически. Вы можете закрыть уведомления вручную, нажав на них.
+              {t.settingsInfo}
             </Typography>
           </Alert>
 
@@ -256,7 +260,7 @@ export default function NotificationSettings({ open, onClose }) {
             onClick={handleReset}
             sx={{ textTransform: 'none', fontWeight: 600 }}
           >
-            Сбросить настройки
+            {t.resetSettings}
           </Button>
         </Box>
       </DialogContent>
@@ -269,7 +273,7 @@ export default function NotificationSettings({ open, onClose }) {
           startIcon={<CheckCircleIcon />}
           sx={{ textTransform: 'none', fontWeight: 600, py: 1.5 }}
         >
-          Готово
+          {t.done}
         </Button>
       </DialogActions>
     </Dialog>

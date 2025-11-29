@@ -24,6 +24,8 @@ import {
   Fade,
   Zoom,
   Alert,
+  useMediaQuery,
+  useTheme,
 } from '@mui/material'
 import {
   Close as CloseIcon,
@@ -37,16 +39,25 @@ import {
 } from '@mui/icons-material'
 import { useCart } from '../context/CartContext'
 import { useAuth } from '../context/AuthContext'
+import { useLanguage } from '../context/LanguageContext'
+import { translations } from '../constants/translations'
 import { getActiveBooking } from '../api/bookings'
+import PaymentModal from './PaymentModal'
+import { formatDate } from '../utils/dateFormatter'
 
 export default function CartModal({ isOpen, onClose }) {
+  const theme = useTheme()
+  const isMobile = useMediaQuery(theme.breakpoints.down('sm'))
   const { items, removeFromCart, updateQuantity, submitOrder, cartTotal } = useCart()
   const { isLoggedIn } = useAuth()
+  const { language } = useLanguage()
+  const t = translations[language] || translations['kk']
   const [activeBooking, setActiveBooking] = useState(null)
   const [selectedBookingId, setSelectedBookingId] = useState(null)
   const [isLoadingBooking, setIsLoadingBooking] = useState(false)
   const [bookingOption, setBookingOption] = useState('no-booking')
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false)
 
   const rootElement = useMemo(() => document.getElementById('modal-root') || document.body, [])
 
@@ -93,11 +104,17 @@ export default function CartModal({ isOpen, onClose }) {
     }
   }, [isOpen, isLoggedIn])
 
-  const handleSubmit = async () => {
+  const handleSubmit = () => {
+    // Открываем модальное окно оплаты
+    setIsPaymentModalOpen(true)
+  }
+
+  const handlePaymentSuccess = async () => {
+    // После успешной оплаты создаем заказ
     const bookingId = bookingOption === 'booking' && selectedBookingId ? selectedBookingId : null
     try {
       setIsSubmitting(true)
-    await submitOrder(bookingId)
+      await submitOrder(bookingId)
       onClose()
     } catch (error) {
       // ошибка уже обработана
@@ -106,20 +123,8 @@ export default function CartModal({ isOpen, onClose }) {
     }
   }
 
-  const formatDate = (dateString) => {
-    if (!dateString) return ''
-    try {
-      const dateParts = dateString.split('-')
-      if (dateParts.length === 3) {
-        const date = new Date(parseInt(dateParts[0]), parseInt(dateParts[1]) - 1, parseInt(dateParts[2]))
-        return date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
-      }
-      const date = new Date(dateString)
-      return date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
-    } catch (error) {
-      return dateString
-    }
-  }
+  // Используем утилиту для форматирования даты
+  const formatDateLocalized = (dateString) => formatDate(dateString, language)
 
   const formatTime = (timeString) => {
     if (!timeString) return ''
@@ -132,22 +137,24 @@ export default function CartModal({ isOpen, onClose }) {
       onClose={onClose}
       maxWidth="md"
       fullWidth
+      fullScreen={isMobile}
       PaperProps={{
         sx: {
-          borderRadius: 3,
-          maxHeight: '90vh',
+          borderRadius: { xs: 0, sm: 3 },
+          maxHeight: { xs: '100vh', sm: '90vh' },
+          m: { xs: 0, sm: 3 },
         },
       }}
     >
-      <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', pb: 2 }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-          <ShoppingBagIcon sx={{ fontSize: 32, color: 'primary.main' }} />
+      <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', pb: 2, px: { xs: 2, sm: 3 }, pt: { xs: 2, sm: 3 } }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 1.5, sm: 2 } }}>
+          <ShoppingBagIcon sx={{ fontSize: { xs: 24, sm: 32 }, color: 'primary.main' }} />
           <Box>
-            <Typography variant="h5" component="h2" sx={{ fontWeight: 600 }}>
-              Корзина
+            <Typography variant="h5" component="h2" sx={{ fontWeight: 600, fontSize: { xs: '1.25rem', sm: '1.5rem' } }}>
+              {t.cart}
             </Typography>
-            <Typography variant="body2" color="text.secondary">
-            {items.length === 0 ? 'Корзина пуста' : `${items.length} ${items.length === 1 ? 'товар' : 'товаров'}`}
+            <Typography variant="body2" color="text.secondary" sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>
+            {items.length === 0 ? t.cartEmpty : items.length === 1 ? t.itemsCount.replace('{count}', items.length) : t.itemsCountPlural.replace('{count}', items.length)}
             </Typography>
           </Box>
         </Box>
@@ -155,22 +162,22 @@ export default function CartModal({ isOpen, onClose }) {
           <CloseIcon />
         </IconButton>
       </DialogTitle>
-      <DialogContent dividers sx={{ px: 3, py: 3 }}>
+      <DialogContent dividers sx={{ px: { xs: 2, sm: 3 }, py: { xs: 2, sm: 3 } }}>
         {items.length === 0 ? (
-          <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', py: 8 }}>
+          <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', py: { xs: 6, sm: 8 } }}>
             <Zoom in={true} timeout={600}>
-              <ShoppingBagIcon sx={{ fontSize: 80, color: 'text.secondary', opacity: 0.3, mb: 2 }} />
+              <ShoppingBagIcon sx={{ fontSize: { xs: 60, sm: 80 }, color: 'text.secondary', opacity: 0.3, mb: 2 }} />
             </Zoom>
-            <Typography variant="h6" sx={{ mb: 1, fontWeight: 600 }}>
-              Ваша корзина пуста
+            <Typography variant="h6" sx={{ mb: 1, fontWeight: 600, fontSize: { xs: '1.1rem', sm: '1.25rem' } }}>
+              {t.cartEmpty}
             </Typography>
-            <Typography variant="body2" color="text.secondary">
-              Добавьте товары из меню
+            <Typography variant="body2" color="text.secondary" sx={{ fontSize: { xs: '0.875rem', sm: '0.9375rem' } }}>
+              {t.addItemsFromMenu}
             </Typography>
           </Box>
         ) : (
           <Fragment>
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mb: 3 }}>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: { xs: 1.5, sm: 2 }, mb: { xs: 2, sm: 3 } }}>
               {items.map((item, index) => (
                 <Fade in={true} timeout={300} key={item.id} style={{ transitionDelay: `${index * 50}ms` }}>
                   <Card
@@ -178,32 +185,33 @@ export default function CartModal({ isOpen, onClose }) {
                       borderRadius: 2,
                       transition: 'all 0.3s ease',
                       '&:hover': {
-                        boxShadow: 4,
+                        boxShadow: { xs: 2, sm: 4 },
                       },
                     }}
                   >
-                    <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                    <CardContent sx={{ p: { xs: 1.5, sm: 2 }, '&:last-child': { pb: { xs: 1.5, sm: 2 } } }}>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 1.5, sm: 2 }, flexWrap: { xs: 'wrap', sm: 'nowrap' } }}>
                         <Avatar
                           src={item.imageUrl}
                           sx={{
-                            width: 64,
-                            height: 64,
+                            width: { xs: 48, sm: 64 },
+                            height: { xs: 48, sm: 64 },
                             borderRadius: 2,
+                            flexShrink: 0,
                           }}
                           variant="rounded"
                         >
                           <ShoppingBagIcon />
                         </Avatar>
-                        <Box sx={{ flexGrow: 1 }}>
-                          <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 0.5 }}>
+                        <Box sx={{ flexGrow: 1, minWidth: { xs: 'calc(100% - 120px)', sm: 'auto' } }}>
+                          <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 0.5, fontSize: { xs: '0.9375rem', sm: '1rem' } }}>
                             {item.name}
                           </Typography>
-                          <Typography variant="body2" color="text.secondary">
-                        {item.price?.toFixed(2) || item.price} тг x {item.quantity}
+                          <Typography variant="body2" color="text.secondary" sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>
+                        {item.price?.toFixed(2) || item.price} {t.tenge} x {item.quantity}
                           </Typography>
                         </Box>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 0.5, sm: 1 }, flexShrink: 0 }}>
                           <IconButton
                             size="small"
                         onClick={() => updateQuantity(item.id, item.quantity - 1)}
@@ -218,7 +226,7 @@ export default function CartModal({ isOpen, onClose }) {
                       >
                             <RemoveIcon fontSize="small" />
                           </IconButton>
-                          <Typography variant="body1" sx={{ minWidth: 32, textAlign: 'center', fontWeight: 600 }}>
+                          <Typography variant="body1" sx={{ minWidth: { xs: 24, sm: 32 }, textAlign: 'center', fontWeight: 600, fontSize: { xs: '0.875rem', sm: '1rem' } }}>
                             {item.quantity}
                           </Typography>
                           <IconButton
@@ -240,7 +248,7 @@ export default function CartModal({ isOpen, onClose }) {
                         onClick={() => removeFromCart(item.id)}
                             color="error"
                             sx={{
-                              ml: 1,
+                              ml: { xs: 0, sm: 1 },
                               '&:hover': {
                                 backgroundColor: 'error.light',
                               },
@@ -261,18 +269,18 @@ export default function CartModal({ isOpen, onClose }) {
               <Paper
                 elevation={0}
                 sx={{
-                  p: 3,
-                  mb: 2,
+                  p: { xs: 2, sm: 3 },
+                  mb: { xs: 2, sm: 2 },
                   borderRadius: 2,
                   bgcolor: 'background.default',
                   border: '1px solid',
                   borderColor: 'divider',
                 }}
               >
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
-                  <EventSeatIcon sx={{ color: 'primary.main' }} />
-                  <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
-                    Бронирование столика
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: { xs: 1.5, sm: 2 } }}>
+                  <EventSeatIcon sx={{ color: 'primary.main', fontSize: { xs: 20, sm: 24 } }} />
+                  <Typography variant="subtitle1" sx={{ fontWeight: 600, fontSize: { xs: '0.9375rem', sm: '1rem' } }}>
+                    {t.bookingSelection}
                   </Typography>
                 </Box>
                 {isLoadingBooking ? (
@@ -300,14 +308,14 @@ export default function CartModal({ isOpen, onClose }) {
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
                               <CheckCircleIcon sx={{ fontSize: 16, color: 'primary.main' }} />
                               <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                                Использовать бронирование
+                                {t.useBooking}
                               </Typography>
                             </Box>
                             <Typography variant="body2" color="text.secondary" sx={{ ml: 3 }}>
-                              {formatDate(activeBooking.date)} в {formatTime(activeBooking.time)}
+                              {formatDateLocalized(activeBooking.date)} {language === 'kk' ? 'сағат' : 'в'} {formatTime(activeBooking.time)}
                             </Typography>
                             <Typography variant="caption" color="text.secondary" sx={{ ml: 3 }}>
-                              Гостей: {activeBooking.guests} {activeBooking.table_type ? `• ${activeBooking.table_type}` : ''}
+                              {t.guestsLabel}: {activeBooking.guests}
                             </Typography>
                           </Box>
                         }
@@ -329,10 +337,10 @@ export default function CartModal({ isOpen, onClose }) {
                         label={
                           <Box>
                             <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                              Без бронирования
+                              {t.withoutBooking}
                             </Typography>
                             <Typography variant="caption" color="text.secondary">
-                              Заказ будет оформлен без привязки к столику
+                              {t.withoutBookingDesc}
                             </Typography>
                           </Box>
                         }
@@ -352,50 +360,56 @@ export default function CartModal({ isOpen, onClose }) {
                 ) : (
                   <Alert severity="info" icon={<AccessTimeIcon />}>
                     <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
-                      У вас нет активных бронирований
+                      {t.noActiveBookings}
                     </Typography>
                     <Typography variant="caption">
-                      Заказ будет оформлен без привязки к столику
+                      {t.withoutBookingDesc}
                     </Typography>
                   </Alert>
               )}
               </Paper>
             )}
 
-            <Divider sx={{ my: 2 }} />
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <Typography variant="h6" sx={{ fontWeight: 600 }}>
-                Итого:
+            <Divider sx={{ my: { xs: 1.5, sm: 2 } }} />
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
+              <Typography variant="h6" sx={{ fontWeight: 600, fontSize: { xs: '1rem', sm: '1.25rem' } }}>
+                {t.total}:
               </Typography>
-              <Typography variant="h5" sx={{ fontWeight: 700, color: 'primary.main' }}>
-                {cartTotal.toFixed(2)} тг
+              <Typography variant="h5" sx={{ fontWeight: 700, color: 'primary.main', fontSize: { xs: '1.25rem', sm: '1.5rem' } }}>
+                {cartTotal.toFixed(2)} {t.tenge}
               </Typography>
             </Box>
           </Fragment>
         )}
       </DialogContent>
       {items.length > 0 && (
-        <DialogActions sx={{ px: 3, py: 2 }}>
+        <DialogActions sx={{ px: { xs: 2, sm: 3 }, py: { xs: 2, sm: 2 }, flexDirection: 'column', gap: 1 }}>
           {isLoggedIn ? (
             <Button
               variant="contained"
               color="primary"
               fullWidth
-              size="large"
+              size={isMobile ? 'medium' : 'large'}
               onClick={handleSubmit}
               disabled={isSubmitting || isLoadingBooking}
               startIcon={isSubmitting ? <CircularProgress size={20} /> : <CheckCircleIcon />}
-              sx={{ textTransform: 'none', fontWeight: 600, py: 1.5 }}
+              sx={{ textTransform: 'none', fontWeight: 600, py: { xs: 1.25, sm: 1.5 }, fontSize: { xs: '0.875rem', sm: '1rem' } }}
             >
-              {isSubmitting ? 'Оформляем заказ...' : 'Оформить заказ'}
+              {isSubmitting ? t.ordering : t.order}
             </Button>
           ) : (
-            <Alert severity="warning" sx={{ width: '100%' }}>
-              Войдите, чтобы оформить заказ
+            <Alert severity="warning" sx={{ width: '100%', fontSize: { xs: '0.875rem', sm: '0.9375rem' } }}>
+              {t.loginToOrder}
             </Alert>
           )}
         </DialogActions>
       )}
+      <PaymentModal
+        isOpen={isPaymentModalOpen}
+        onClose={() => setIsPaymentModalOpen(false)}
+        onPaymentSuccess={handlePaymentSuccess}
+        amount={cartTotal}
+      />
     </Dialog>
   )
 

@@ -16,6 +16,8 @@ import {
   Zoom,
   Divider,
   Alert,
+  useMediaQuery,
+  useTheme,
 } from '@mui/material'
 import {
   Close as CloseIcon,
@@ -27,8 +29,14 @@ import {
 } from '@mui/icons-material'
 import { showToast } from '../utils/toast'
 import { useAuth } from '../context/AuthContext'
+import { useLanguage } from '../context/LanguageContext'
+import { translations } from '../constants/translations'
 
 function LoginForm({ onSubmit, isLoading }) {
+  const theme = useTheme()
+  const isMobile = useMediaQuery(theme.breakpoints.down('sm'))
+  const { language } = useLanguage()
+  const t = translations[language] || translations['kk']
   const [form, setForm] = useState({ email: '', password: '' })
   const [showPassword, setShowPassword] = useState(false)
 
@@ -43,7 +51,7 @@ function LoginForm({ onSubmit, isLoading }) {
   }
 
   return (
-    <Box component="form" onSubmit={handleSubmit} sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+    <Box component="form" onSubmit={handleSubmit} sx={{ display: 'flex', flexDirection: 'column', gap: { xs: 2, sm: 3 } }}>
       <TextField
         fullWidth
         label="Email"
@@ -54,17 +62,18 @@ function LoginForm({ onSubmit, isLoading }) {
           value={form.email}
           onChange={handleChange}
         placeholder="you@example.com"
+        size={isMobile ? 'small' : 'medium'}
         InputProps={{
           startAdornment: (
             <InputAdornment position="start">
-              <EmailIcon color="action" />
+              <EmailIcon color="action" fontSize="small" />
             </InputAdornment>
           ),
         }}
       />
       <TextField
         fullWidth
-        label="Пароль"
+        label={t.password}
           name="password"
         type={showPassword ? 'text' : 'password'}
           required
@@ -72,10 +81,11 @@ function LoginForm({ onSubmit, isLoading }) {
           value={form.password}
           onChange={handleChange}
         placeholder="••••••••"
+        size={isMobile ? 'small' : 'medium'}
         InputProps={{
           startAdornment: (
             <InputAdornment position="start">
-              <LockIcon color="action" />
+              <LockIcon color="action" fontSize="small" />
             </InputAdornment>
           ),
           endAdornment: (
@@ -84,21 +94,24 @@ function LoginForm({ onSubmit, isLoading }) {
                 aria-label="toggle password visibility"
                 onClick={() => setShowPassword(!showPassword)}
                 edge="end"
+                size="small"
               >
-                {showPassword ? <VisibilityOffIcon /> : <VisibilityIcon />}
+                {showPassword ? <VisibilityOffIcon fontSize="small" /> : <VisibilityIcon fontSize="small" />}
               </IconButton>
             </InputAdornment>
           ),
         }}
       />
-      <Button type="submit" variant="contained" color="primary" fullWidth size="large" disabled={isLoading} sx={{ py: 1.5, textTransform: 'none', fontWeight: 600 }}>
-        {isLoading ? 'Входим...' : 'Войти'}
+      <Button type="submit" variant="contained" color="primary" fullWidth size={isMobile ? 'medium' : 'large'} disabled={isLoading} sx={{ py: { xs: 1.25, sm: 1.5 }, textTransform: 'none', fontWeight: 600, fontSize: { xs: '0.875rem', sm: '1rem' } }}>
+        {isLoading ? t.loggingIn : t.loginButton}
       </Button>
     </Box>
   )
 }
 
 function RegisterForm({ onSubmit, isLoading }) {
+  const { language } = useLanguage()
+  const t = translations[language] || translations['kk']
   const [form, setForm] = useState({ email: '', password: '', confirmPassword: '', name: '' })
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
@@ -117,27 +130,31 @@ function RegisterForm({ onSubmit, isLoading }) {
     onSubmit(form)
   }
 
+  const theme = useTheme()
+  const isMobile = useMediaQuery(theme.breakpoints.down('sm'))
+  
   return (
-    <Box component="form" onSubmit={handleSubmit} sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+    <Box component="form" onSubmit={handleSubmit} sx={{ display: 'flex', flexDirection: 'column', gap: { xs: 2, sm: 3 } }}>
       <TextField
         fullWidth
-        label="Имя"
+        label={t.name}
           name="name"
           required
           value={form.name}
           onChange={handleChange}
         placeholder="Akira"
+        size={isMobile ? 'small' : 'medium'}
         InputProps={{
           startAdornment: (
             <InputAdornment position="start">
-              <PersonIcon color="action" />
+              <PersonIcon color="action" fontSize="small" />
             </InputAdornment>
           ),
         }}
       />
       <TextField
         fullWidth
-        label="Email"
+        label={t.email}
         name="email"
           type="email"
           required
@@ -145,28 +162,30 @@ function RegisterForm({ onSubmit, isLoading }) {
           value={form.email}
           onChange={handleChange}
         placeholder="you@example.com"
+        size={isMobile ? 'small' : 'medium'}
         InputProps={{
           startAdornment: (
             <InputAdornment position="start">
-              <EmailIcon color="action" />
+              <EmailIcon color="action" fontSize="small" />
             </InputAdornment>
           ),
         }}
       />
       <TextField
         fullWidth
-        label="Пароль"
+        label={t.password}
           name="password"
         type={showPassword ? 'text' : 'password'}
           required
           autoComplete="new-password"
           value={form.password}
           onChange={handleChange}
-        placeholder="Создайте пароль"
+        placeholder={language === 'kk' ? 'Пароль құрыңыз' : 'Создайте пароль'}
+        size={isMobile ? 'small' : 'medium'}
         InputProps={{
           startAdornment: (
             <InputAdornment position="start">
-              <LockIcon color="action" />
+              <LockIcon color="action" fontSize="small" />
             </InputAdornment>
           ),
           endAdornment: (
@@ -175,8 +194,9 @@ function RegisterForm({ onSubmit, isLoading }) {
                 aria-label="toggle password visibility"
                 onClick={() => setShowPassword(!showPassword)}
                 edge="end"
+                size="small"
               >
-                {showPassword ? <VisibilityOffIcon /> : <VisibilityIcon />}
+                {showPassword ? <VisibilityOffIcon fontSize="small" /> : <VisibilityIcon fontSize="small" />}
               </IconButton>
             </InputAdornment>
           ),
@@ -184,18 +204,19 @@ function RegisterForm({ onSubmit, isLoading }) {
       />
       <TextField
         fullWidth
-        label="Подтвердите пароль"
+        label={t.confirmPassword}
           name="confirmPassword"
         type={showConfirmPassword ? 'text' : 'password'}
           required
           autoComplete="new-password"
           value={form.confirmPassword}
           onChange={handleChange}
-        placeholder="Повторите пароль"
+        placeholder={language === 'kk' ? 'Парольді қайталаңыз' : 'Повторите пароль'}
+        size={isMobile ? 'small' : 'medium'}
         InputProps={{
           startAdornment: (
             <InputAdornment position="start">
-              <LockIcon color="action" />
+              <LockIcon color="action" fontSize="small" />
             </InputAdornment>
           ),
           endAdornment: (
@@ -204,22 +225,27 @@ function RegisterForm({ onSubmit, isLoading }) {
                 aria-label="toggle password visibility"
                 onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                 edge="end"
+                size="small"
               >
-                {showConfirmPassword ? <VisibilityOffIcon /> : <VisibilityIcon />}
+                {showConfirmPassword ? <VisibilityOffIcon fontSize="small" /> : <VisibilityIcon fontSize="small" />}
               </IconButton>
             </InputAdornment>
           ),
         }}
       />
-      <Button type="submit" variant="contained" color="primary" fullWidth size="large" disabled={isLoading} sx={{ py: 1.5, textTransform: 'none', fontWeight: 600 }}>
-        {isLoading ? 'Регистрируем...' : 'Создать аккаунт'}
+      <Button type="submit" variant="contained" color="primary" fullWidth size={isMobile ? 'medium' : 'large'} disabled={isLoading} sx={{ py: { xs: 1.25, sm: 1.5 }, textTransform: 'none', fontWeight: 600, fontSize: { xs: '0.875rem', sm: '1rem' } }}>
+        {isLoading ? t.registering : t.createAccount}
       </Button>
     </Box>
   )
 }
 
 export default function AuthModal({ isOpen }) {
+  const theme = useTheme()
+  const isMobile = useMediaQuery(theme.breakpoints.down('sm'))
   const { closeAuthModal, authView, login, register } = useAuth()
+  const { language } = useLanguage()
+  const t = translations[language] || translations['kk']
   const [activeTab, setActiveTab] = useState(authView)
   const [isLoading, setIsLoading] = useState(false)
 
@@ -260,7 +286,7 @@ export default function AuthModal({ isOpen }) {
 
   const handleRegister = async (form) => {
     if (form.error === 'PASSWORD_MISMATCH') {
-      showToast('Пароли не совпадают', 'error')
+      showToast(t.passwordMismatch, 'error')
       return
     }
     try {
@@ -281,46 +307,48 @@ export default function AuthModal({ isOpen }) {
       onClose={closeAuthModal}
       maxWidth="sm"
       fullWidth
+      fullScreen={isMobile}
       PaperProps={{
         sx: {
-          borderRadius: 3,
-          boxShadow: '0 8px 32px rgba(0,0,0,0.12)',
+          borderRadius: { xs: 0, sm: 3 },
+          boxShadow: { xs: 'none', sm: '0 8px 32px rgba(0,0,0,0.12)' },
+          m: { xs: 0, sm: 3 },
         },
       }}
     >
-      <DialogTitle sx={{ pb: 1, position: 'relative' }}>
+      <DialogTitle sx={{ pb: 1, position: 'relative', px: { xs: 2, sm: 3 }, pt: { xs: 2, sm: 3 } }}>
         <IconButton
           aria-label="close"
           onClick={closeAuthModal}
           sx={{
             position: 'absolute',
-            right: 8,
-            top: 8,
+            right: { xs: 8, sm: 8 },
+            top: { xs: 8, sm: 8 },
             color: 'text.secondary',
           }}
         >
           <CloseIcon />
         </IconButton>
-        <Box sx={{ textAlign: 'center', pt: 2 }}>
+        <Box sx={{ textAlign: 'center', pt: { xs: 1, sm: 2 } }}>
           <Typography
             variant="overline"
             sx={{
-              letterSpacing: '0.3em',
+              letterSpacing: { xs: '0.2em', sm: '0.3em' },
               color: 'primary.main',
-              fontSize: '0.75rem',
+              fontSize: { xs: '0.65rem', sm: '0.75rem' },
               display: 'block',
               mb: 1,
             }}
           >
             Akira Coffee
           </Typography>
-          <Typography variant="h4" component="h2" sx={{ fontWeight: 700, fontFamily: '"Playfair Display", serif' }}>
-            Добро пожаловать
+          <Typography variant="h4" component="h2" sx={{ fontWeight: 700, fontSize: { xs: '1.5rem', sm: '2rem' } }}>
+            {t.welcome}
           </Typography>
         </Box>
       </DialogTitle>
-      <DialogContent sx={{ px: 4, pb: 4 }}>
-        <Box sx={{ mb: 3 }}>
+      <DialogContent sx={{ px: { xs: 2, sm: 4 }, pb: { xs: 3, sm: 4 } }}>
+        <Box sx={{ mb: { xs: 2, sm: 3 } }}>
           <Tabs
             value={activeTab}
             onChange={(e, newValue) => setActiveTab(newValue)}
@@ -329,12 +357,12 @@ export default function AuthModal({ isOpen }) {
               '& .MuiTab-root': {
                 textTransform: 'none',
                 fontWeight: 600,
-                fontSize: '1rem',
+                fontSize: { xs: '0.875rem', sm: '1rem' },
               },
             }}
             >
-            <Tab label="Вход" value="login" />
-            <Tab label="Регистрация" value="register" />
+            <Tab label={t.loginTab} value="login" />
+            <Tab label={t.registerTab} value="register" />
           </Tabs>
         </Box>
         <Fade in={activeTab === 'login'} timeout={300}>

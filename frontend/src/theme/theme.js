@@ -5,24 +5,24 @@ const theme = createTheme({
   palette: {
     mode: 'light',
     primary: {
-      main: '#c08a4c', // primary-accent
+      main: '#a45a32',
       light: '#d4a574',
-      dark: '#a86f3a',
+      dark: '#814323',
       contrastText: '#ffffff',
     },
     secondary: {
-      main: '#8b7355',
-      light: '#a6896f',
-      dark: '#6d5a42',
-      contrastText: '#ffffff',
+      main: '#d08950',
+      light: '#f2c48d',
+      dark: '#9a5d28',
+      contrastText: '#2c1f16',
     },
     background: {
-      default: '#faf9f7', // background
-      paper: '#ffffff', // surface
+      default: '#f7f2eb',
+      paper: '#ffffff',
     },
     text: {
-      primary: '#2d2d2d', // text-primary
-      secondary: '#6b6b6b', // text-secondary
+      primary: '#2c1f16',
+      secondary: '#6b4f3f',
     },
     error: {
       main: '#d32f2f',
@@ -39,7 +39,7 @@ const theme = createTheme({
   },
   typography: {
     fontFamily: [
-      'Inter',
+      'Poppins',
       '-apple-system',
       'BlinkMacSystemFont',
       '"Segoe UI"',
@@ -49,50 +49,49 @@ const theme = createTheme({
       'sans-serif',
     ].join(','),
     h1: {
-      fontFamily: '"Playfair Display", serif',
       fontWeight: 700,
-      fontSize: '3.5rem',
-      lineHeight: 1.2,
+      fontSize: '3.3rem',
+      lineHeight: 1.15,
+      letterSpacing: '-0.03em',
     },
     h2: {
-      fontFamily: '"Playfair Display", serif',
-      fontWeight: 600,
-      fontSize: '2.5rem',
-      lineHeight: 1.3,
+      fontWeight: 700,
+      fontSize: '2.6rem',
+      lineHeight: 1.25,
+      letterSpacing: '-0.02em',
     },
     h3: {
-      fontFamily: '"Playfair Display", serif',
       fontWeight: 600,
       fontSize: '2rem',
-      lineHeight: 1.4,
+      lineHeight: 1.35,
     },
     h4: {
-      fontFamily: '"Playfair Display", serif',
-      fontWeight: 500,
+      fontWeight: 600,
       fontSize: '1.5rem',
       lineHeight: 1.4,
     },
     h5: {
       fontWeight: 600,
       fontSize: '1.25rem',
-      lineHeight: 1.5,
+      lineHeight: 1.4,
     },
     h6: {
       fontWeight: 600,
       fontSize: '1rem',
-      lineHeight: 1.5,
+      lineHeight: 1.4,
     },
     body1: {
       fontSize: '1rem',
-      lineHeight: 1.6,
+      lineHeight: 1.7,
     },
     body2: {
-      fontSize: '0.875rem',
+      fontSize: '0.95rem',
       lineHeight: 1.6,
     },
     button: {
       textTransform: 'none',
-      fontWeight: 500,
+      fontWeight: 600,
+      letterSpacing: 0,
     },
   },
   shape: {
@@ -129,17 +128,17 @@ const theme = createTheme({
     MuiButton: {
       styleOverrides: {
         root: {
-          borderRadius: 8,
-          padding: '10px 20px',
-          fontWeight: 500,
+          borderRadius: 10,
+          padding: '10px 22px',
+          fontWeight: 600,
           boxShadow: 'none',
           '&:hover': {
-            boxShadow: '0 4px 12px rgba(192, 138, 76, 0.3)',
+            boxShadow: '0 4px 16px rgba(164, 90, 50, 0.35)',
           },
         },
         contained: {
           '&:hover': {
-            boxShadow: '0 4px 12px rgba(192, 138, 76, 0.4)',
+            boxShadow: '0 4px 18px rgba(164, 90, 50, 0.45)',
           },
         },
       },
@@ -147,11 +146,11 @@ const theme = createTheme({
     MuiCard: {
       styleOverrides: {
         root: {
-          borderRadius: 12,
-          boxShadow: '0 4px 16px rgba(0,0,0,0.1)',
+          borderRadius: 16,
+          boxShadow: '0 12px 40px rgba(16,24,40,0.08)',
           transition: 'all 0.3s ease',
           '&:hover': {
-            boxShadow: '0 8px 24px rgba(0,0,0,0.15)',
+            boxShadow: '0 20px 50px rgba(164,90,50,0.18)',
             transform: 'translateY(-4px)',
           },
         },

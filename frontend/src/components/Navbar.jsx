@@ -32,17 +32,13 @@ import {
   AdminPanelSettings as AdminPanelSettingsIcon,
   EventSeat as EventSeatIcon,
   ShoppingCart as ShoppingCartIcon,
+  Language as LanguageIcon,
 } from '@mui/icons-material'
 import { useAuth } from '../context/AuthContext'
 import { useCart } from '../context/CartContext'
+import { useLanguage } from '../context/LanguageContext'
+import { translations } from '../constants/translations'
 import CartModal from './CartModal'
-
-const links = [
-  { name: 'Главная', to: '/' },
-  { name: 'Меню', to: '/menu' },
-  { name: 'Забронировать стол', to: '/book-table' },
-  { name: 'Отзывы', to: '/reviews' },
-]
 
 function HideOnScroll({ children }) {
   const trigger = useScrollTrigger()
@@ -57,7 +53,16 @@ export default function Navbar() {
   const location = useLocation()
   const { isLoggedIn, user, logout, openAuthModal } = useAuth()
   const { cartCount, clearCart } = useCart()
+  const { language, toggleLanguage } = useLanguage()
+  const t = translations[language] || translations['kk'] // Fallback на казахский
   const profileMenuOpen = Boolean(anchorEl)
+
+  const links = [
+    { name: t.home, to: '/' },
+    { name: t.menu, to: '/menu' },
+    { name: t.bookTable, to: '/book-table' },
+    { name: t.reviews, to: '/reviews' },
+  ]
 
   const handleDrawerToggle = () => {
     setMobileOpen(!mobileOpen)
@@ -103,13 +108,13 @@ export default function Navbar() {
   }
 
   const drawer = (
-    <Box sx={{ width: 280, pt: 2 }}>
+    <Box sx={{ width: { xs: '85vw', sm: 280 }, maxWidth: 320, pt: 2 }}>
       <Box sx={{ px: 2, pb: 2, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Typography variant="h6" sx={{ fontWeight: 700, fontFamily: '"Playfair Display", serif' }}>
+        <Typography variant="h6" sx={{ fontWeight: 700, fontSize: { xs: '1rem', sm: '1.25rem' } }}>
           Akira Coffee
         </Typography>
-        <IconButton onClick={handleDrawerToggle}>
-          <CloseIcon />
+        <IconButton onClick={handleDrawerToggle} size="small">
+          <CloseIcon fontSize="small" />
         </IconButton>
       </Box>
       <Divider />
@@ -146,17 +151,17 @@ export default function Navbar() {
                   }}
                 >
                   {user?.avatarUrl ? (
-                    <img src={user.avatarUrl} alt={user.name || 'Профиль'} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    <img src={user.avatarUrl} alt={user.name || t.profile} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                   ) : (
                     <PersonIcon />
                   )}
                 </Avatar>
                 <Box>
                   <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                    {user?.name ?? user?.username ?? 'Гость'}
+                    {user?.name ?? user?.username ?? t.guest}
                   </Typography>
                     {user?.role === 'ADMIN' && (
-                    <Chip label="Админ" size="small" color="primary" sx={{ mt: 0.5, height: 20 }} />
+                    <Chip label={t.admin} size="small" color="primary" sx={{ mt: 0.5, height: 20 }} />
               )}
                 </Box>
               </Box>
@@ -167,7 +172,7 @@ export default function Navbar() {
                 onClick={() => handleNavigate('/my-orders')}
                 sx={{ mb: 1, textTransform: 'none' }}
               >
-                Мои заказы
+                {t.myOrders}
               </Button>
               {user?.role === 'ADMIN' && (
                 <Button
@@ -178,7 +183,7 @@ export default function Navbar() {
                   onClick={() => handleNavigate('/admin')}
                   sx={{ mb: 1, textTransform: 'none' }}
                 >
-                  Админ-панель
+                  {t.adminPanel}
                 </Button>
               )}
               <Button
@@ -189,7 +194,7 @@ export default function Navbar() {
                 onClick={handleLogout}
                 sx={{ textTransform: 'none' }}
               >
-                Выйти
+                {t.logout}
               </Button>
             </Box>
           ) : (
@@ -204,10 +209,22 @@ export default function Navbar() {
             }}
             sx={{ textTransform: 'none' }}
           >
-            Войти
+            {t.login}
           </Button>
         </Box>
       )}
+      <Divider sx={{ my: 2 }} />
+      <Box sx={{ px: 2, pb: 2 }}>
+        <Button
+          fullWidth
+          variant="outlined"
+          startIcon={<LanguageIcon />}
+          onClick={toggleLanguage}
+          sx={{ textTransform: 'none' }}
+        >
+          {language === 'kk' ? 'Русский' : 'Қазақша'}
+        </Button>
+      </Box>
     </Box>
   )
 
@@ -223,7 +240,7 @@ export default function Navbar() {
             color: 'text.primary',
           }}
         >
-          <Toolbar sx={{ justifyContent: 'space-between', px: { xs: 2, sm: 3, md: 4 } }}>
+          <Toolbar sx={{ justifyContent: 'space-between', px: { xs: 1, sm: 2, md: 3, lg: 4 }, minHeight: { xs: 56, sm: 64 } }}>
             <Box
               component="button"
               onClick={() => navigate('/')}
@@ -244,8 +261,9 @@ export default function Navbar() {
                 variant="h5"
                 sx={{
                   fontWeight: 700,
-                  fontFamily: '"Playfair Display", serif',
+                  fontFamily: 'inherit',
                   color: 'text.primary',
+                  fontSize: { xs: '1.1rem', sm: '1.25rem', md: '1.5rem' },
                 }}
               >
                 Akira Coffee
@@ -288,9 +306,26 @@ export default function Navbar() {
             </Box>
 
             {/* Actions */}
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 0.5, sm: 1 } }}>
+              <Tooltip title={language === 'kk' ? 'Орыс тіліне ауысу' : 'Қазақ тіліне ауысу'} arrow>
+                <IconButton
+                  onClick={toggleLanguage}
+                  size="small"
+                  sx={{
+                    color: 'text.secondary',
+                    display: { xs: 'none', sm: 'flex' },
+                    '&:hover': {
+                      color: 'primary.main',
+                      backgroundColor: 'primary.light',
+                    },
+                  }}
+                >
+                  <LanguageIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
               <IconButton
                 onClick={() => setIsCartOpen(true)}
+                size="small"
                 sx={{
                   color: 'text.secondary',
                   '&:hover': {
@@ -300,7 +335,7 @@ export default function Navbar() {
                 }}
               >
                 <Badge badgeContent={cartCount} color="primary">
-                  <ShoppingBagIcon />
+                  <ShoppingBagIcon fontSize="small" />
                 </Badge>
               </IconButton>
 
@@ -326,7 +361,7 @@ export default function Navbar() {
                       {user?.avatarUrl ? (
                         <img
                           src={user.avatarUrl}
-                          alt={user.name || 'Профиль'}
+                          alt={user.name || t.profile}
                           style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                         />
                       ) : (
@@ -357,27 +392,27 @@ export default function Navbar() {
                   >
                     <Box sx={{ px: 2, py: 1.5 }}>
                       <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                        {user?.name ?? user?.username ?? 'Гость'}
+                        {user?.name ?? user?.username ?? t.guest}
                       </Typography>
                       {user?.role === 'ADMIN' && (
-                        <Chip label="Админ" size="small" color="primary" sx={{ mt: 0.5 }} />
+                        <Chip label={t.admin} size="small" color="primary" sx={{ mt: 0.5 }} />
                       )}
                     </Box>
                     <Divider />
                     <MenuItem onClick={() => handleMenuClick('orders')}>
                       <EventSeatIcon sx={{ mr: 2, fontSize: 20 }} />
-                      Мои заказы
+                      {t.myOrders}
                     </MenuItem>
                     {user?.role === 'ADMIN' && (
                       <MenuItem onClick={() => handleMenuClick('admin')}>
                         <AdminPanelSettingsIcon sx={{ mr: 2, fontSize: 20 }} />
-                        Админ-панель
+                        {t.adminPanel}
                       </MenuItem>
                     )}
                     <Divider />
                     <MenuItem onClick={() => handleMenuClick('logout')} sx={{ color: 'error.main' }}>
                       <LogoutIcon sx={{ mr: 2, fontSize: 20 }} />
-                      Выйти
+                      {t.logout}
                     </MenuItem>
                   </Menu>
                 </>
@@ -391,18 +426,20 @@ export default function Navbar() {
                     textTransform: 'none',
               }}
             >
-              Войти
+              {t.login}
                 </Button>
           )}
 
               <IconButton
                 onClick={handleDrawerToggle}
+                size="small"
                 sx={{
                   display: { lg: 'none' },
                   color: 'text.secondary',
+                  ml: { xs: 0.5, sm: 1 },
                 }}
               >
-                <MenuIcon />
+                <MenuIcon fontSize="small" />
               </IconButton>
             </Box>
           </Toolbar>
@@ -420,7 +457,8 @@ export default function Navbar() {
           display: { xs: 'block', lg: 'none' },
           '& .MuiDrawer-paper': {
             boxSizing: 'border-box',
-            width: 280,
+            width: { xs: '85vw', sm: 280 },
+            maxWidth: 320,
           },
         }}
       >

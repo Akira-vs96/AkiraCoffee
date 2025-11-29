@@ -6,6 +6,21 @@ const api = axios.create({
   withCredentials: true
 })
 
+// Функция для получения текущего языка
+function getCurrentLanguage() {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const savedLanguage = localStorage.getItem('akira_coffee_language')
+      if (savedLanguage === 'kk' || savedLanguage === 'ru') {
+        return savedLanguage
+      }
+    }
+  } catch (error) {
+    console.error('Failed to get language from localStorage', error)
+  }
+  return 'kk' // По умолчанию казахский
+}
+
 // Функция для скрытия чувствительных данных из payload
 function sanitizePayload(data, isAuthRequest) {
   if (!data || typeof data !== 'object') return data
@@ -34,6 +49,10 @@ function sanitizePayload(data, isAuthRequest) {
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem(TOKEN_STORAGE_KEY)
   const isAuthRequest = config.url?.includes('/auth/')
+  const lang = getCurrentLanguage()
+
+  // Добавляем язык в заголовок Accept-Language
+  config.headers['Accept-Language'] = lang
 
   // Добавляем токен для не-auth запросов
   if (token && !isAuthRequest) {
@@ -65,6 +84,11 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
+    // Игнорируем ошибки отмены запросов
+    if (error.name === 'AbortError' || error.name === 'CanceledError' || error.code === 'ERR_CANCELED') {
+      return Promise.reject(error)
+    }
+    
     if (error.response?.status === 401) {
       localStorage.removeItem(TOKEN_STORAGE_KEY)
       localStorage.removeItem(USER_STORAGE_KEY)

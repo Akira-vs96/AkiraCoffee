@@ -1,6 +1,8 @@
 import { createContext, useContext, useMemo, useState, useCallback } from 'react'
 import { showToast } from '../utils/toast'
 import { useAuth } from './AuthContext'
+import { useLanguage } from './LanguageContext'
+import { translations } from '../constants/translations'
 import { createOrder } from '../api/orders'
 
 const CartContext = createContext(undefined)
@@ -8,16 +10,18 @@ const CartContext = createContext(undefined)
 export function CartProvider({ children }) {
   const [items, setItems] = useState([])
   const { isLoggedIn, openAuthModal } = useAuth()
+  const { language } = useLanguage()
+  const t = translations[language] || translations['kk']
 
   const addToCart = useCallback(
     (menuItem, quantity = 1) => {
       if (!menuItem?.id) {
-        showToast('Не удалось добавить блюдо', 'error')
+        showToast(t.failedToAdd, 'error')
         return
       }
 
       if (!isLoggedIn) {
-        showToast('Авторизуйтесь, чтобы добавить товар в корзину', 'error')
+        showToast(t.loginToAddToCart, 'error')
         openAuthModal('login')
         return
       }
@@ -32,9 +36,9 @@ export function CartProvider({ children }) {
         }
         return [...prev, { ...menuItem, quantity }]
       })
-      showToast(`${menuItem.name} добавлен в корзину`, 'success')
+      showToast(t.addedToCart.replace('{name}', menuItem.name), 'success')
     },
-    [isLoggedIn, openAuthModal]
+    [isLoggedIn, openAuthModal, t]
   )
 
   const removeFromCart = useCallback((id) => {
@@ -55,13 +59,13 @@ export function CartProvider({ children }) {
 
   const submitOrder = useCallback(async (tableBookingId = null) => {
     if (!isLoggedIn) {
-      showToast('Авторизуйтесь, чтобы оформить заказ', 'error')
+      showToast(t.loginToOrder, 'error')
       openAuthModal('login')
       return
     }
 
     if (items.length === 0) {
-      showToast('Корзина пуста', 'error')
+      showToast(t.cartEmpty, 'error')
       return
     }
 
@@ -85,11 +89,11 @@ export function CartProvider({ children }) {
       await createOrder(orderData)
       
       clearCart()
-      showToast('Заказ успешно оформлен!', 'success')
+      showToast(t.orderSuccess, 'success')
     } catch (error) {
       // ошибка уже обработана в api utils
     }
-  }, [items, isLoggedIn, openAuthModal, clearCart])
+  }, [items, isLoggedIn, openAuthModal, clearCart, t])
 
   const cartCount = useMemo(() => items.reduce((total, item) => total + item.quantity, 0), [items])
   const cartTotal = useMemo(() => items.reduce((total, item) => total + (item.price || 0) * item.quantity, 0), [items])
