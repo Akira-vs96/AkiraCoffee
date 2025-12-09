@@ -8,7 +8,10 @@ from app.utils.security import hash_password
 LOGGER = logging.getLogger(__name__)
 
 BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
-DB_PATH = os.path.join(BASE_DIR, 'users.db')
+# В Docker используем /app/data для хранения БД, иначе локальную директорию
+DATA_DIR = os.environ.get('DB_DATA_DIR', os.path.join(BASE_DIR, 'data'))
+os.makedirs(DATA_DIR, exist_ok=True)
+DB_PATH = os.path.join(DATA_DIR, 'users.db')
 
 
 def get_db_connection():

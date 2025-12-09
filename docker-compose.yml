@@ -1,0 +1,54 @@
+version: '3.8'
+
+services:
+  db:
+    build:
+      context: ./db
+      dockerfile: Dockerfile
+    container_name: akira-coffee-db
+    volumes:
+      - db-data:/data
+    restart: unless-stopped
+    networks:
+      - akira-network
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: akira-coffee-backend
+    ports:
+      - "5000:5000"
+    volumes:
+      - db-data:/app/data
+    environment:
+      - FLASK_ENV=production
+      - DB_DATA_DIR=/app/data
+    depends_on:
+      - db
+    restart: unless-stopped
+    networks:
+      - akira-network
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: akira-coffee-frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+    networks:
+      - akira-network
+
+volumes:
+  db-data:
+    driver: local
+
+networks:
+  akira-network:
+    driver: bridge
+
+

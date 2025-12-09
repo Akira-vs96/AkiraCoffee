@@ -7,12 +7,15 @@ def debug_database():
     """Проверка состояния базы данных"""
     print("🔍 Проверка базы данных...")
     
+    # Определяем путь к базе данных
+    from app.utils.database import DB_PATH
+    
     # Проверяем существует ли файл базы данных
-    if not os.path.exists('users.db'):
-        print("❌ Файл users.db не существует - будет создан автоматически")
+    if not os.path.exists(DB_PATH):
+        print(f"❌ Файл {DB_PATH} не существует - будет создан автоматически")
         return
     
-    conn = sqlite3.connect('users.db')
+    conn = sqlite3.connect(DB_PATH)
     c = conn.cursor()
     
     try:
