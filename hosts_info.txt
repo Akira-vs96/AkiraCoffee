@@ -1,0 +1,12 @@
+### Список сервисов Akira Coffee
+
+- **Frontend:** 3001
+- **Backend (API):** 5000
+- **Grafana (Графики):** 3002
+- **Portainer (Docker GUI):** 9000
+- **Prometheus:** 9090
+- **Alertmanager:** 9093
+- **Locust (Тесты):** 8089
+- **cAdvisor:** 8080
+- **Node Exporter:** 9100
+- **Blackbox Exporter:** 9115
