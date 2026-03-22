@@ -475,22 +475,27 @@ def register_handlers():
 
     @bot.message_handler(commands=['status'])
     def status_cmd(message):
+        global send_status
         send_status(message)
 
     @bot.message_handler(commands=['metrics'])
     def metrics_cmd(message):
+        global send_metrics
         send_metrics(message)
 
     @bot.message_handler(commands=['charts'])
     def charts_cmd(message):
+        global send_charts
         send_charts(message)
 
     @bot.message_handler(commands=['cpu'])
     def cpu_cmd(message):
+        global send_cpu
         send_cpu(message)
 
     @bot.message_handler(commands=['mem'])
     def mem_cmd(message):
+        global send_mem
         send_mem(message)
 
     @bot.message_handler(func=lambda message: True)
