@@ -224,9 +224,19 @@ def get_grafana_render(panel_id, time_range='1h', dashboard_uid=None):
         return None
 
 # Инициализация Docker клиента
-docker_client = docker.from_env()
+try:
+    docker_client = docker.from_env()
+    # Проверка доступности сокета
+    docker_client.ping()
+    print("✅ Docker клиент успешно инициализирован.")
+except Exception as e:
+    print(f"⚠️ ОШИБКА: Не удалось инициализировать Docker клиент: {e}")
+    print("   Некоторые команды (/containers, /logs) могут не работать.")
+    docker_client = None
 
 def get_containers_list(chat_id):
+    if not docker_client:
+        return f"{t(chat_id, 'error_docker')} Docker client not available"
     try:
         containers = docker_client.containers.list(all=True)
         if not containers:
@@ -241,6 +251,8 @@ def get_containers_list(chat_id):
         return f"{t(chat_id, 'error_docker')} {str(e)}"
 
 def get_container_logs(chat_id, container_name, lines=20):
+    if not docker_client:
+        return f"{t(chat_id, 'error_logs')} Docker client not available"
     try:
         container = docker_client.containers.get(container_name)
         logs = container.logs(tail=lines).decode('utf-8')
@@ -465,6 +477,24 @@ if __name__ == "__main__":
     if not BOT_TOKEN:
         print("❌ ОШИБКА: TELEGRAM_BOT_TOKEN не задан!")
     else:
-        print("🚀 Бот запущен...")
+        print(f"🚀 Бот запускается...")
+        print(f"   Token: {BOT_TOKEN[:10]}***")
+        print(f"   Restricted Chat ID (alertmanager): {CHAT_ID}")
+        
+        try:
+            me = bot.get_me()
+            print(f"✅ Бот успешно авторизован: @{me.username} (ID: {me.id})")
+        except Exception as e:
+            print(f"❌ ОШИБКА авторизации в Telegram: {e}")
+            
         set_bot_commands()
+        
+        # Добавляем обработчик для всех текстовых сообщений (для отладки)
+        @bot.message_handler(func=lambda message: True)
+        def debug_echo(message):
+            print(f"📩 Сообщение от {message.from_user.id} (@{message.from_user.username}): {message.text}")
+            # Мы не отвечаем здесь, чтобы не мешать основным командам, 
+            # но сообщение будет видно в логах докера.
+            
+        print("📡 Начинаю polling...")
         bot.infinity_polling()
