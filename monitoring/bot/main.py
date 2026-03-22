@@ -36,6 +36,9 @@ TRANSLATIONS = {
         'ping_results': "🛰 **Результаты доступности сервисов:**",
         'available': "доступен",
         'unavailable': "недоступен",
+        'health_healthy': "исправен",
+        'health_unhealthy': "неисправен",
+        'health_starting': "запуск",
         'error_prometheus': "⚠️ Ошибка данных Prometheus",
         'error_docker': "❌ Ошибка Docker:",
         'error_logs': "❌ Ошибка получения логов:",
@@ -62,6 +65,9 @@ TRANSLATIONS = {
         'ping_results': "🛰 **Сервистердің қолжетімділік нәтижелері:**",
         'available': "қолжетімді",
         'unavailable': "қолжетімсіз",
+        'health_healthy': "сау",
+        'health_unhealthy': "ақаулы",
+        'health_starting': "іске қосылуда",
         'error_prometheus': "⚠️ Prometheus деректер қатесі",
         'error_docker': "❌ Docker қатесі:",
         'error_logs': "❌ Логтарды алу қатесі:",
@@ -245,8 +251,23 @@ def get_containers_list(chat_id):
         
         res = t(chat_id, 'containers_list') + "\n\n"
         for c in containers:
-            status_emoji = "🟢" if c.status == "running" else "🔴"
-            res += f"{status_emoji} `{c.name}` - {c.status}\n"
+            status = c.status
+            # Пытаемся получить информацию о здоровье (healthcheck)
+            health = ""
+            if 'Health' in c.attrs.get('State', {}):
+                h_status = c.attrs['State']['Health'].get('Status', '')
+                if h_status == 'healthy':
+                    health = f" ({t(chat_id, 'health_healthy')})"
+                elif h_status == 'unhealthy':
+                    health = f" ({t(chat_id, 'health_unhealthy')})"
+                elif h_status == 'starting':
+                    health = f" ({t(chat_id, 'health_starting')})"
+
+            status_emoji = "🟢" if status == "running" else "🔴"
+            if status == "created":
+                status_emoji = "🟡" # Желтый для только что созданных/ожидающих
+            
+            res += f"{status_emoji} `{c.name}` - {status}{health}\n"
         return res
     except Exception as e:
         return f"{t(chat_id, 'error_docker')} {str(e)}"
@@ -271,12 +292,24 @@ def ping_service(chat_id, host):
             return f"✅ `{host}` {t(chat_id, 'available')}."
         
         # Если не вышло, пробуем через curl/http (для веб-сервисов)
-        ports = {'backend': 5000, 'frontend': 80, 'prometheus': 9090, 'grafana': 3000}
+        ports = {
+            'backend': 5000, 
+            'frontend': 80, 
+            'prometheus': 9090, 
+            'grafana': 3000,
+            'node-exporter': 9100,
+            'blackbox-exporter': 9115,
+            'cadvisor': 8080,
+            'alertmanager': 9093,
+            'portainer': 9000
+        }
         if host in ports:
             try:
-                r = requests.get(f"http://{host}:{ports[host]}", timeout=2)
+                # Внутри Docker сети используем имя хоста и внутренний порт
+                r = requests.get(f"http://{host}:{ports[host]}", timeout=3)
                 return f"✅ `{host}` {t(chat_id, 'available')} (HTTP {r.status_code})."
-            except:
+            except Exception as req_err:
+                # Если HTTP упал, это еще не значит, что сервис недоступен (может быть не HTTP сервис)
                 pass
                 
         return f"❌ `{host}` {t(chat_id, 'unavailable')}."
