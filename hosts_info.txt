@@ -1,14 +1,10 @@
-### Список сервисов Akira Coffee
-
-**Примечание:** Если вы работаете через WSL, используйте его IP (например, http://172.29.227.234:порт), иначе - http://localhost:порт
-
-- **Frontend:** 3001
-- **Backend (API):** 5000
-- **Grafana (Графики):** 3002
-- **Portainer (Docker GUI):** 9000
-- **Prometheus:** 9090
-- **Alertmanager:** 9093
-- **Locust (Тесты):** 8089
-- **cAdvisor:** 8080
-- **Node Exporter:** 9100
-- **Blackbox Exporter:** 9115
+- **Frontend:** http://172.29.227.234:3001 | http://localhost:3001
+- **Backend (API):** http://172.29.227.234:5000 | http://localhost:5000
+- **Grafana:** http://172.29.227.234:3002 | http://localhost:3002
+- **Portainer:** http://172.29.227.234:9000 | http://localhost:9000
+- **Prometheus:** http://172.29.227.234:9090 | http://localhost:9090
+- **Alertmanager:** http://172.29.227.234:9093 | http://localhost:9093
+- **Locust (Tests):** http://172.29.227.234:8089 | http://localhost:8089
+- **cAdvisor:** http://172.29.227.234:8080 | http://localhost:8080
+- **Node Exporter:** http://172.29.227.234:9100 | http://localhost:9100
+- **Blackbox Exporter:** http://172.29.227.234:9115 | http://localhost:9115
