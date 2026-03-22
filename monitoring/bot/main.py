@@ -16,7 +16,8 @@ PROMETHEUS_URL = os.getenv('PROMETHEUS_URL', 'http://prometheus:9090')
 DASHBOARD_UID = os.getenv('GRAFANA_DASHBOARD_UID', '000000001')
 LANG_FILE = '/app/user_languages.json'
 
-bot = telebot.TeleBot(BOT_TOKEN)
+# Инициализация бота будет выполнена позже
+bot = None
 
 # Локализация
 TRANSLATIONS = {
@@ -294,207 +295,95 @@ def set_bot_commands():
     ]
     bot.set_my_commands(commands)
 
-@bot.message_handler(commands=['start', 'help'])
-def send_welcome(message):
-    bot.reply_to(message, t(message.chat.id, 'welcome'), parse_mode='Markdown')
+def register_handlers():
+    @bot.message_handler(commands=['start', 'help'])
+    def send_welcome(message):
+        bot.reply_to(message, t(message.chat.id, 'welcome'), parse_mode='Markdown')
 
-@bot.message_handler(commands=['language'])
-def set_language(message):
-    keyboard = types.InlineKeyboardMarkup()
-    buttons = [
-        types.InlineKeyboardButton(text="Русский 🇷🇺", callback_data="lang_ru"),
-        types.InlineKeyboardButton(text="Қазақ тілі 🇰🇿", callback_data="lang_kk"),
-        types.InlineKeyboardButton(text="English 🇺🇸", callback_data="lang_en")
-    ]
-    keyboard.add(*buttons)
-    bot.reply_to(message, t(message.chat.id, 'choose_lang'), reply_markup=keyboard)
+    @bot.message_handler(commands=['language'])
+    def set_language(message):
+        keyboard = types.InlineKeyboardMarkup()
+        buttons = [
+            types.InlineKeyboardButton(text="Русский 🇷🇺", callback_data="lang_ru"),
+            types.InlineKeyboardButton(text="Қазақ тілі 🇰🇿", callback_data="lang_kk"),
+            types.InlineKeyboardButton(text="English 🇺🇸", callback_data="lang_en")
+        ]
+        keyboard.add(*buttons)
+        bot.reply_to(message, t(message.chat.id, 'choose_lang'), reply_markup=keyboard)
 
-@bot.message_handler(commands=['containers'])
-def send_containers(message):
-    bot.reply_to(message, get_containers_list(message.chat.id), parse_mode='Markdown')
+    @bot.message_handler(commands=['containers'])
+    def send_containers(message):
+        bot.reply_to(message, get_containers_list(message.chat.id), parse_mode='Markdown')
 
-@bot.message_handler(commands=['logs'])
-def send_logs(message):
-    args = message.text.split()
-    container_name = args[1] if len(args) > 1 else "akira-coffee-backend"
-    bot.reply_to(message, get_container_logs(message.chat.id, container_name), parse_mode='Markdown')
+    @bot.message_handler(commands=['logs'])
+    def send_logs(message):
+        args = message.text.split()
+        container_name = args[1] if len(args) > 1 else "akira-coffee-backend"
+        bot.reply_to(message, get_container_logs(message.chat.id, container_name), parse_mode='Markdown')
 
-@bot.message_handler(commands=['ping'])
-def send_ping(message):
-    hosts = ['db', 'backend', 'frontend', 'prometheus', 'grafana', 'node-exporter']
-    res = t(message.chat.id, 'ping_results') + "\n\n"
-    for host in hosts:
-        res += ping_service(message.chat.id, host) + "\n"
-    bot.reply_to(message, res, parse_mode='Markdown')
+    @bot.message_handler(commands=['ping'])
+    def send_ping(message):
+        hosts = ['db', 'backend', 'frontend', 'prometheus', 'grafana', 'node-exporter']
+        res = t(message.chat.id, 'ping_results') + "\n\n"
+        for host in hosts:
+            res += ping_service(message.chat.id, host) + "\n"
+        bot.reply_to(message, res, parse_mode='Markdown')
 
-def get_time_keyboard(chat_id, command):
-    keyboard = types.InlineKeyboardMarkup(row_width=3)
-    times = [
-        (t(chat_id, 'btn_5m'), '5m'), (t(chat_id, 'btn_15m'), '15m'), (t(chat_id, 'btn_30m'), '30m'),
-        (t(chat_id, 'btn_3h'), '3h'), (t(chat_id, 'btn_6h'), '6h'), (t(chat_id, 'btn_24h'), '24h')
-    ]
-    buttons = [types.InlineKeyboardButton(text=t_btn[0], callback_data=f"{command}_{t_btn[1]}") for t_btn in times]
-    keyboard.add(*buttons)
-    return keyboard
+    @bot.callback_query_handler(func=lambda call: True)
+    def callback_query_wrapper(call):
+        callback_query(call)
 
-@bot.callback_query_handler(func=lambda call: True)
-def callback_query(call):
-    chat_id = call.message.chat.id
-    message_id = call.message.message_id
+    @bot.message_handler(commands=['status'])
+    def send_status_handler(message):
+        send_status(message)
 
-    if call.data.startswith('lang_'):
-        lang = call.data.split('_')[1]
-        user_langs[str(chat_id)] = lang
-        save_langs()
-        bot.answer_callback_query(call.id, t(chat_id, 'lang_selected'))
-        bot.edit_message_text(t(chat_id, 'lang_selected'), chat_id, message_id)
-        return
+    @bot.message_handler(commands=['metrics'])
+    def send_metrics_handler(message):
+        send_metrics(message)
 
-    cmd_parts = call.data.split('_')
-    if len(cmd_parts) != 2:
-        return
-    
-    command, time_range = cmd_parts
-    
-    # Редактируем сообщение, уведомляя о загрузке
-    bot.answer_callback_query(call.id, t(chat_id, 'loading_graph', range=time_range))
+    @bot.message_handler(commands=['charts'])
+    def send_charts_handler(message):
+        send_charts(message)
 
-    if command == 'status' or command == 'charts':
-        now_str = get_kazakhstan_time().strftime('%H:%M:%S')
-        title_key = 'status_title' if command == 'status' else 'charts_title'
-        
-        # Получаем данные
-        cpu_image = get_grafana_render(panel_id=77, time_range=time_range)
-        mem_image = get_grafana_render(panel_id=78, time_range=time_range)
-        load_image = get_grafana_render(panel_id=7, time_range=time_range)
-        
-        bot.delete_message(chat_id, message_id)
-        
-        if cpu_image:
-            bot.send_photo(chat_id, cpu_image, caption=f"📊 CPU ({time_range})")
-        if mem_image:
-            bot.send_photo(chat_id, mem_image, caption=f"🧠 Memory ({time_range})")
-        if load_image:
-            bot.send_photo(chat_id, load_image, caption=f"💻 Sys Load ({time_range})")
-            
-        if command == 'status':
-            text = f"{t(chat_id, title_key)}\n🕒 {now_str}\n\n{get_all_metrics_text(chat_id)}"
-        else:
-            text = f"{t(chat_id, title_key)}\n🕒 {now_str}"
-            
-        bot.send_message(chat_id, text, reply_markup=get_time_keyboard(chat_id, command))
-        return
+    @bot.message_handler(commands=['cpu'])
+    def send_cpu_handler(message):
+        send_cpu(message)
 
-    if command == 'metrics':
-        now_str = get_kazakhstan_time().strftime('%H:%M:%S')
-        text = f"{t(chat_id, 'metrics_title')}\n🕒 {now_str}\n\n{get_all_metrics_text(chat_id)}"
-        bot.edit_message_text(text, chat_id, message_id, reply_markup=get_time_keyboard(chat_id, 'metrics'))
-        return
+    @bot.message_handler(commands=['mem'])
+    def send_mem_handler(message):
+        send_mem(message)
 
-    if command == 'cpu':
-        text = get_cpu_load(chat_id)
-        image_data = get_grafana_render(panel_id=77, time_range=time_range)
-    elif command == 'mem':
-        text = get_mem_usage(chat_id)
-        image_data = get_grafana_render(panel_id=78, time_range=time_range)
-    else:
-        return
-
-    if image_data:
-        # Удаляем старое сообщение и отправляем новое с графиком
-        bot.delete_message(chat_id, message_id)
-        bot.send_photo(chat_id, image_data, caption=f"{text}\n{t(chat_id, 'period')} {time_range}", reply_markup=get_time_keyboard(chat_id, command))
-    else:
-        bot.edit_message_text(f"{text}\n{t(chat_id, 'error_grafana')} ({time_range})", chat_id, message_id, reply_markup=get_time_keyboard(chat_id, command))
-
-@bot.message_handler(commands=['status'])
-def send_status(message):
-    chat_id = message.chat.id
-    now_str = get_kazakhstan_time().strftime('%Y-%m-%d %H:%M:%S')
-    
-    # Отправляем графики (по умолчанию за 1 час)
-    cpu_image = get_grafana_render(panel_id=77, time_range='1h')
-    mem_image = get_grafana_render(panel_id=78, time_range='1h')
-    load_image = get_grafana_render(panel_id=7, time_range='1h')
-    
-    if cpu_image:
-        bot.send_photo(chat_id, cpu_image, caption="📊 CPU (1h)")
-    if mem_image:
-        bot.send_photo(chat_id, mem_image, caption="🧠 Memory (1h)")
-    if load_image:
-        bot.send_photo(chat_id, load_image, caption="💻 Sys Load (1h)")
-
-    status_text = f"{t(chat_id, 'status_title')}\n🕒 {now_str}\n\n{get_all_metrics_text(chat_id)}"
-    bot.send_message(chat_id, status_text, reply_markup=get_time_keyboard(chat_id, 'status'))
-
-@bot.message_handler(commands=['metrics'])
-def send_metrics(message):
-    chat_id = message.chat.id
-    now_str = get_kazakhstan_time().strftime('%Y-%m-%d %H:%M:%S')
-    text = f"{t(chat_id, 'metrics_title')}\n🕒 {now_str}\n\n{get_all_metrics_text(chat_id)}"
-    bot.send_message(chat_id, text, reply_markup=get_time_keyboard(chat_id, 'metrics'))
-
-@bot.message_handler(commands=['charts'])
-def send_charts(message):
-    chat_id = message.chat.id
-    now_str = get_kazakhstan_time().strftime('%Y-%m-%d %H:%M:%S')
-    
-    cpu_image = get_grafana_render(panel_id=77, time_range='1h')
-    mem_image = get_grafana_render(panel_id=78, time_range='1h')
-    load_image = get_grafana_render(panel_id=7, time_range='1h')
-    
-    if cpu_image:
-        bot.send_photo(chat_id, cpu_image, caption="📊 CPU (1h)")
-    if mem_image:
-        bot.send_photo(chat_id, mem_image, caption="🧠 Memory (1h)")
-    if load_image:
-        bot.send_photo(chat_id, load_image, caption="💻 Sys Load (1h)")
-        
-    text = f"{t(chat_id, 'charts_title')}\n🕒 {now_str}"
-    bot.send_message(chat_id, text, reply_markup=get_time_keyboard(chat_id, 'charts'))
-
-@bot.message_handler(commands=['cpu'])
-def send_cpu(message):
-    chat_id = message.chat.id
-    text = get_cpu_load(chat_id)
-    image_data = get_grafana_render(panel_id=77, time_range='1h')
-    if image_data:
-        bot.send_photo(chat_id, image_data, caption=text, reply_markup=get_time_keyboard(chat_id, 'cpu'))
-    else:
-        bot.reply_to(message, text, reply_markup=get_time_keyboard(chat_id, 'cpu'))
-
-@bot.message_handler(commands=['mem'])
-def send_mem(message):
-    chat_id = message.chat.id
-    text = get_mem_usage(chat_id)
-    image_data = get_grafana_render(panel_id=78, time_range='1h')
-    if image_data:
-        bot.send_photo(chat_id, image_data, caption=text, reply_markup=get_time_keyboard(chat_id, 'mem'))
-    else:
-        bot.reply_to(message, text, reply_markup=get_time_keyboard(chat_id, 'mem'))
+    @bot.message_handler(func=lambda message: True)
+    def debug_echo(message):
+        print(f"📩 Сообщение от {message.from_user.id} (@{message.from_user.username}): {message.text}")
 
 if __name__ == "__main__":
-    if not BOT_TOKEN:
-        print("❌ ОШИБКА: TELEGRAM_BOT_TOKEN не задан!")
+    print(f"🚀 Бот запускается...")
+    print(f"   Token length: {len(BOT_TOKEN)}")
+    print(f"   Token prefix: '{BOT_TOKEN[:10]}...'")
+    print(f"   Restricted Chat ID (alertmanager): {CHAT_ID}")
+
+    if not BOT_TOKEN or ':' not in BOT_TOKEN:
+        print("❌ ОШИБКА: TELEGRAM_BOT_TOKEN не задан или имеет неверный формат (отсутствует ':')!")
+        print("   Убедитесь, что переменная окружения TELEGRAM_BOT_TOKEN передана в контейнер.")
+        # Не выходим, чтобы контейнер не перезапускался бесконечно (если restart: always), 
+        # а висел, давая возможность посмотреть логи.
+        import time
+        while True:
+            time.sleep(60)
     else:
-        print(f"🚀 Бот запускается...")
-        print(f"   Token: {BOT_TOKEN[:10]}***")
-        print(f"   Restricted Chat ID (alertmanager): {CHAT_ID}")
-        
         try:
+            bot = telebot.TeleBot(BOT_TOKEN)
             me = bot.get_me()
             print(f"✅ Бот успешно авторизован: @{me.username} (ID: {me.id})")
+            
+            set_bot_commands()
+            register_handlers()
+            
+            print("📡 Начинаю polling...")
+            bot.infinity_polling()
         except Exception as e:
-            print(f"❌ ОШИБКА авторизации в Telegram: {e}")
-            
-        set_bot_commands()
-        
-        # Добавляем обработчик для всех текстовых сообщений (для отладки)
-        @bot.message_handler(func=lambda message: True)
-        def debug_echo(message):
-            print(f"📩 Сообщение от {message.from_user.id} (@{message.from_user.username}): {message.text}")
-            # Мы не отвечаем здесь, чтобы не мешать основным командам, 
-            # но сообщение будет видно в логах докера.
-            
-        print("📡 Начинаю polling...")
-        bot.infinity_polling()
+            print(f"❌ КРИТИЧЕСКАЯ ОШИБКА при запуске: {e}")
+            import time
+            while True:
+                time.sleep(60)
