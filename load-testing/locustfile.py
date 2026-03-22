@@ -29,7 +29,7 @@ class UserBehavior(SequentialTaskSet):
     @task(3)
     def view_menu(self):
         """Просмотр меню (самый частый запрос)"""
-        self.client.get("/api/orders/menu")
+        self.client.get("/api/menu")
 
     @task(1)
     def check_auth(self):
