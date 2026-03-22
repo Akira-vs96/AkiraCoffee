@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   db:
     build:
@@ -11,6 +9,17 @@ services:
     restart: unless-stopped
     networks:
       - akira-network
+    healthcheck:
+      test: ["CMD", "test", "-f", "/data/users.db"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   backend:
     build:
@@ -25,7 +34,75 @@ services:
       - FLASK_ENV=production
       - DB_DATA_DIR=/app/data
     depends_on:
-      - db
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - akira-network
+    healthcheck:
+      test: ["CMD-SHELL", "python -c 'import urllib.request; urllib.request.urlopen(\"http://localhost:5000/api/auth/check-auth\")'"]
+      interval: 60s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  portainer:
+    image: portainer/portainer-ce:latest
+    container_name: akira-portainer
+    command: -H unix:///var/run/docker.sock
+    ports:
+      - "9443:9443"
+      - "9000:9000"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - portainer-data:/data
+    restart: unless-stopped
+    networks:
+      - akira-network
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:latest
+    container_name: akira-cadvisor
+    ports:
+      - "8080:8080"
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:rw
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+    restart: unless-stopped
+    networks:
+      - akira-network
+
+  node-exporter:
+    image: prom/node-exporter:latest
+    container_name: akira-node-exporter
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+    command:
+      - '--path.procfs=/host/proc'
+      - '--path.sysfs=/host/sys'
+      - '--collector.filesystem.ignored-mount-points=^/(sys|proc|dev|host|etc)($$|/)'
+    ports:
+      - "9100:9100"
+    restart: unless-stopped
+    networks:
+      - akira-network
+
+  blackbox-exporter:
+    image: prom/blackbox-exporter:latest
+    container_name: akira-blackbox-exporter
+    ports:
+      - "9115:9115"
+    volumes:
+      - ./monitoring/blackbox.yml:/etc/blackbox_exporter/config.yml
     restart: unless-stopped
     networks:
       - akira-network
@@ -36,15 +113,121 @@ services:
       dockerfile: Dockerfile
     container_name: akira-coffee-frontend
     ports:
-      - "3000:80"
+      - "3001:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - akira-network
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: akira-prometheus
+    user: root
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml
+      - ./monitoring/rules.yml:/etc/prometheus/rules.yml
+      - prometheus-data:/prometheus
+    ports:
+      - "9090:9090"
+    restart: unless-stopped
+    networks:
+      - akira-network
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--storage.tsdb.retention.time=15d'
+      - '--storage.tsdb.retention.size=5GB'
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: akira-grafana
+    ports:
+      - "3002:3000"
+    environment:
+      - GF_RENDERING_SERVER_URL=http://grafana-renderer:8081/render
+      - GF_RENDERING_CALLBACK_URL=http://grafana:3000/
+      - GF_LOG_FILTERS=rendering:debug
+    volumes:
+      - ./monitoring/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources
+      - ./monitoring/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards
+      - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards/local
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+    networks:
+      - akira-network
+
+  grafana-renderer:
+    image: grafana/grafana-image-renderer:latest
+    container_name: akira-grafana-renderer
+    networks:
+      - akira-network
+
+  alertmanager:
+    image: prom/alertmanager:latest
+    container_name: akira-alertmanager
+    volumes:
+      - ./monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml
+    ports:
+      - "9093:9093"
+    restart: unless-stopped
+    networks:
+      - akira-network
+
+  monitoring-bot:
+    build:
+      context: ./monitoring/bot
+    container_name: akira-monitoring-bot
+    environment:
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID}
+      - GRAFANA_URL=http://grafana:3000
+      - PROMETHEUS_URL=http://prometheus:9090
+      - GRAFANA_DASHBOARD_UID=${GRAFANA_DASHBOARD_UID}
+      - PYTHONUNBUFFERED=1
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      prometheus:
+        condition: service_started
+      grafana:
+        condition: service_started
+    restart: unless-stopped
+    networks:
+      - akira-network
+
+  locust:
+    build:
+      context: ./load-testing
+      dockerfile: Dockerfile
+    container_name: akira-load-tester
+    ports:
+      - "8089:8089"
+    environment:
+      - LOCUST_HOST=http://backend:5000
     depends_on:
       - backend
-    restart: unless-stopped
     networks:
       - akira-network
 
 volumes:
   db-data:
+    driver: local
+  portainer-data:
+    driver: local
+  prometheus-data:
     driver: local
 
 networks:

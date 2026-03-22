@@ -1,0 +1,26 @@
+groups:
+- name: akira_alerts
+  rules:
+  - alert: HighCpuUsage
+    expr: avg(node_load1) * 100 > 80
+    for: 2m
+    labels:
+      severity: warning
+    annotations:
+      summary: "Высокая нагрузка на CPU (> 80%) на сервере Akira Coffee"
+
+  - alert: InstanceDown
+    expr: up == 0
+    for: 1m
+    labels:
+      severity: critical
+    annotations:
+      summary: "Сервис {{ $labels.instance }} недоступен!"
+
+  - alert: LowMemory
+    expr: (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100 > 90
+    for: 5m
+    labels:
+      severity: warning
+    annotations:
+      summary: "Заканчивается оперативная память (> 90%)"
