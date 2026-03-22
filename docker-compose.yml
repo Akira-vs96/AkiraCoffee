@@ -207,6 +207,8 @@ services:
     build:
       context: ./monitoring/bot
     container_name: akira-monitoring-bot
+    env_file:
+      - .env
     environment:
       - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
       - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID}
