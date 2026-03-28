@@ -40,7 +40,7 @@ services:
     networks:
       - akira-network
     healthcheck:
-      test: ["CMD-SHELL", "python -c 'import urllib.request; urllib.request.urlopen(\"http://localhost:5000/api/auth/check-auth\")' || exit 1"]
+      test: ["CMD-SHELL", "python -c 'import urllib.request; urllib.request.urlopen(\"http://localhost:5000/health\")' || exit 1"]
       interval: 60s
       timeout: 10s
       retries: 5
@@ -70,7 +70,7 @@ services:
     container_name: akira-cadvisor
     privileged: true
     ports:
-      - "8080:8080"
+      - "8083:8080"
     volumes:
       - /:/rootfs:ro
       - /var/run:/var/run:rw
@@ -165,7 +165,7 @@ services:
     image: grafana/grafana:latest
     container_name: akira-grafana
     ports:
-      - "3002:3000"
+      - "3000:3000"
     environment:
       - TZ=Asia/Almaty
       - GF_RENDERING_SERVER_URL=http://grafana-renderer:8081/render
@@ -239,12 +239,86 @@ services:
     networks:
       - akira-network
 
+  graphite:
+    image: graphiteapp/graphite-statsd:latest
+    container_name: akira-graphite
+    ports:
+      - "8080:80"
+      - "2003:2003"
+      - "2003:2003/udp"
+    networks:
+      - akira-network
+    restart: unless-stopped
+
+  zabbix-db:
+    image: mysql:8.0
+    container_name: akira-zabbix-db
+    command: --character-set-server=utf8 --collation-server=utf8_bin --default-authentication-plugin=mysql_native_password
+    volumes:
+      - zabbix-db-data:/var/lib/mysql
+    environment:
+      - MYSQL_DATABASE=zabbix
+      - MYSQL_USER=zabbix
+      - MYSQL_PASSWORD=zabbix
+      - MYSQL_ROOT_PASSWORD=zabbix
+    networks:
+      - akira-network
+    restart: unless-stopped
+
+  zabbix-server:
+    image: zabbix/zabbix-server-mysql:alpine-6.0-latest
+    container_name: akira-zabbix-server
+    ports:
+      - "10051:10051"
+    environment:
+      - DB_SERVER_HOST=zabbix-db
+      - MYSQL_DATABASE=zabbix
+      - MYSQL_USER=zabbix
+      - MYSQL_PASSWORD=zabbix
+      - MYSQL_ROOT_PASSWORD=zabbix
+    depends_on:
+      - zabbix-db
+    networks:
+      - akira-network
+    restart: unless-stopped
+
+  zabbix-web:
+    image: zabbix/zabbix-web-apache-mysql:alpine-6.0-latest
+    container_name: akira-zabbix-web
+    ports:
+      - "8081:8080"
+    environment:
+      - DB_SERVER_HOST=zabbix-db
+      - MYSQL_DATABASE=zabbix
+      - MYSQL_USER=zabbix
+      - MYSQL_PASSWORD=zabbix
+      - ZBX_SERVER_HOST=zabbix-server
+    depends_on:
+      - zabbix-db
+      - zabbix-server
+    networks:
+      - akira-network
+    restart: unless-stopped
+
+  nagios:
+    image: jasonrivers/nagios:latest
+    container_name: akira-nagios
+    ports:
+      - "8082:80"
+    volumes:
+      - ./monitoring/nagios/nagios.cfg:/opt/nagios/etc/objects/akira.cfg
+    networks:
+      - akira-network
+    restart: unless-stopped
+
 volumes:
   db-data:
     driver: local
   portainer-data:
     driver: local
   prometheus-data:
+    driver: local
+  zabbix-db-data:
     driver: local
 
 networks:

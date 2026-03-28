@@ -1,10 +1,13 @@
 - **Frontend:** http://172.29.227.234:3001 | http://localhost:3001
 - **Backend (API):** http://172.29.227.234:5000 | http://localhost:5000
-- **Grafana:** http://172.29.227.234:3002 | http://localhost:3002
+- **Grafana:** http://172.29.227.234:3000 | http://localhost:3000
 - **Portainer:** http://172.29.227.234:9000 | http://localhost:9000
 - **Prometheus:** http://172.29.227.234:9090 | http://localhost:9090
 - **Alertmanager:** http://172.29.227.234:9093 | http://localhost:9093
 - **Locust (Tests):** http://172.29.227.234:8089 | http://localhost:8089
-- **cAdvisor:** http://172.29.227.234:8080 | http://localhost:8080
+- **Graphite:** http://172.29.227.234:8080 | http://localhost:8080
+- **Zabbix Web:** http://172.29.227.234:8081 | http://localhost:8081
+- **Nagios:** http://172.29.227.234:8082 | http://localhost:8082
+- **cAdvisor:** http://172.29.227.234:8083 | http://localhost:8083
 - **Node Exporter:** http://172.29.227.234:9100 | http://localhost:9100
 - **Blackbox Exporter:** http://172.29.227.234:9115 | http://localhost:9115

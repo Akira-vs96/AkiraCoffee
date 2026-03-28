@@ -1,0 +1,47 @@
+### FULL MONITORING SETUP: Лабораторная среда Akira Coffee
+
+Данный проект содержит комплексную среду мониторинга, включающую четыре системы: Prometheus, Graphite, Zabbix и Nagios.
+
+#### 1. Архитектурные различия систем
+
+*   **Prometheus (Pull-модель):** Регулярно опрашивает (scrape) эндпоинты сервисов (например, `/metrics`). Легковесный, отлично масштабируется для облачных сред.
+*   **Graphite (Push-модель):** Сервисы сами отправляют данные в Graphite. Подходит для высокоинтенсивных потоков метрик, где важна скорость записи.
+*   **Zabbix (Гибридная модель):** Поддерживает как опрос (Zabbix Agent), так и получение данных (Zabbix Trapper). Требует больше ресурсов (DB + PHP Web + Server), так как хранит историю в реляционной БД и имеет тяжелый интерфейс.
+*   **Nagios (Классические проверки):** Ориентирован на проверку состояния (Up/Down) через внешние скрипты. В Docker потребляет больше ресурсов из-за архитектуры, не рассчитанной изначально на микросервисы, и частого запуска процессов проверки.
+
+#### 2. Доступ к панелям управления
+
+*   **Prometheus:** [http://localhost:9090](http://localhost:9090) (Без пароля)
+*   **Graphite:** [http://localhost:8080](http://localhost:8080) (Без пароля)
+*   **Zabbix:** [http://localhost:8081](http://localhost:8081) (Логин: `Admin`, Пароль: `zabbix`)
+*   **Nagios:** [http://localhost:8082](http://localhost:8082) (Логин: `nagiosadmin`, Пароль: `nagios`)
+*   **Grafana:** [http://localhost:3000](http://localhost:3000) (Анонимный вход включен как Admin)
+
+#### 3. Инструкция по сравнению (Как увидеть реакцию)
+
+Чтобы увидеть изменения во всех системах, выполните следующие действия:
+
+1.  **Prometheus & Graphite:**
+    *   Откройте сайт или выполните API-запрос к бэкенду.
+    *   В Prometheus (9090) выполните запрос: `http_requests_total`.
+    *   В Graphite (8080) в дереве метрик найдите: `akira.backend.http.requests.count`.
+    *   *Механизм:* Бэкенд увеличивает счетчик в памяти для Prometheus и мгновенно отправляет UDP/TCP пакет в Graphite.
+
+2.  **Nagios:**
+    *   Остановите контейнер бэкенда: `docker stop akira-coffee-backend`.
+    *   Через 1-2 минуты Nagios (8082) в разделе "Hosts" или "Services" покажет статус `CRITICAL` или `DOWN` для бэкенда.
+    *   Запустите обратно: `docker start akira-coffee-backend`. Статус сменится на `OK`.
+
+3.  **Zabbix:**
+    *   Зайдите в Web-интерфейс (8081).
+    *   Перейдите в Monitoring -> Hosts. Вы увидите статус доступности по ICMP/HTTP (если настроены соответствующие шаблоны).
+
+#### 4. План настройки алертов (Slack/Telegram)
+
+*   **Prometheus:** Настройка `alertmanager.yml`. Добавить `receiver: 'telegram'` и указать `api_url` и `chat_id`.
+*   **Graphite:** Использование Grafana Alerts. Настроить Alert Rule на график Graphite и выбрать Contact Point (Slack/Webhook).
+*   **Zabbix:** В интерфейсе: Configuration -> Actions. Создать действие на триггер и добавить Operation (Send message to users via Telegram Media Type).
+*   **Nagios:** Редактирование `contacts.cfg`. Указать команду оповещения, вызывающую скрипт отправки в Telegram/Slack.
+
+#### 5. Сетевая структура
+Все сервисы объединены в сеть `akira-network`. Внутренние DNS-имена соответствуют названиям сервисов в `docker-compose.yml` (например, бэкенд видит Graphite по адресу `graphite:2003`).

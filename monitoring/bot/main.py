@@ -299,9 +299,12 @@ def ping_service(chat_id, host):
             'grafana': 3000,
             'node-exporter': 9100,
             'blackbox-exporter': 9115,
-            'cadvisor': 8080,
+            'cadvisor': 8083,
             'alertmanager': 9093,
-            'portainer': 9000
+            'portainer': 9000,
+            'graphite': 80,
+            'zabbix-web': 8080,
+            'nagios': 80
         }
         if host in ports:
             try:

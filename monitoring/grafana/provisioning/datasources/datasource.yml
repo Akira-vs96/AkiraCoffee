@@ -8,3 +8,11 @@ datasources:
     isDefault: true
     uid: "000000001"
     editable: true
+
+  - name: Graphite
+    type: graphite
+    access: proxy
+    url: http://graphite:80
+    jsonData:
+      graphiteVersion: "1.1"
+    editable: true
