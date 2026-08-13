@@ -170,6 +170,8 @@ services:
       - TZ=Asia/Almaty
       - GF_RENDERING_SERVER_URL=http://grafana-renderer:8081/render
       - GF_RENDERING_CALLBACK_URL=http://grafana:3000/
+      - GF_RENDERING_RENDERER_TOKEN=my_very_secret_token
+      - GF_RENDERER_PRELOAD_FONTS=opensans
       - GF_LOG_FILTERS=rendering:debug
       - GF_AUTH_ANONYMOUS_ENABLED=true
       - GF_AUTH_ANONYMOUS_ORG_ROLE=Admin
@@ -189,6 +191,7 @@ services:
     container_name: akira-grafana-renderer
     environment:
       - TZ=Asia/Almaty
+      - RENDERING_SERVER_TOKEN=my_very_secret_token
     networks:
       - akira-network
 
@@ -225,6 +228,7 @@ services:
     networks:
       - akira-network
 
+
   locust:
     build:
       context: ./load-testing
@@ -236,6 +240,7 @@ services:
       - LOCUST_HOST=http://backend:5000
     depends_on:
       - backend
+    command: -f /locustfile.py
     networks:
       - akira-network
 
@@ -257,7 +262,6 @@ services:
     volumes:
       - zabbix-db-data:/var/lib/mysql
     environment:
-      - MYSQL_DATABASE=zabbix
       - MYSQL_USER=zabbix
       - MYSQL_PASSWORD=zabbix
       - MYSQL_ROOT_PASSWORD=zabbix

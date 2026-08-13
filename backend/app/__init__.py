@@ -1,4 +1,4 @@
-from flask import Flask, Response, jsonify
+from flask import Flask, Response, jsonify, request
 from flask_cors import CORS
 import os
 import time
@@ -30,12 +30,12 @@ def create_app():
     @app.after_request
     def record_metrics(response):
         # Skip metrics for /metrics endpoint
-        if app.request.path == '/metrics':
+        if request.path == '/metrics':
             return response
             
         latency = time.time() - app.start_time
-        REQUEST_COUNT.labels(method=app.request.method, endpoint=app.request.path, http_status=response.status_code).inc()
-        REQUEST_LATENCY.labels(method=app.request.method, endpoint=app.request.path).observe(latency)
+        REQUEST_COUNT.labels(method=request.method, endpoint=request.path, http_status=response.status_code).inc()
+        REQUEST_LATENCY.labels(method=request.method, endpoint=request.path).observe(latency)
         
         # Send to Graphite (Push model)
         try:
