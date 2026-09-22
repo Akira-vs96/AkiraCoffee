@@ -114,9 +114,10 @@ export default function HomePage() {
           position: 'relative',
           overflow: 'hidden',
           borderRadius: { xs: 2, sm: 3, md: 4 },
-          height: { xs: 400, sm: 450, md: 550, lg: 600 },
+          height: { xs: 360, sm: 420, md: 480, lg: 520 },
           mb: { xs: 6, sm: 8, md: 10 },
-          mx: { xs: 1, sm: 2, md: 3, lg: 4 },
+          mx: 'auto',
+          width: { xs: 'calc(100% - 48px)', sm: 'calc(100% - 64px)', md: 'calc(100% - 96px)' },
           backgroundImage: `url(${coffeeShopImage})`,
           backgroundSize: 'cover',
           backgroundPosition: 'center',
@@ -239,7 +240,7 @@ export default function HomePage() {
         </Container>
       </Box>
 
-      <Container maxWidth="lg" sx={{ mt: { xs: 2, sm: 4 }, mb: { xs: 4, sm: 6 }, px: { xs: 2, sm: 3 } }}>
+      <Container maxWidth={false} sx={{ mt: { xs: 2, sm: 4 }, mb: { xs: 4, sm: 6 }, px: { xs: 3, sm: 5, md: 8 } }}>
         <Grid container spacing={{ xs: 2, sm: 3 }}>
             {[
               {
@@ -328,7 +329,7 @@ export default function HomePage() {
           </Grid>
         </Container>
 
-      <Container maxWidth="lg" sx={{ py: { xs: 3, sm: 5 }, px: { xs: 2, sm: 3 } }}>
+      <Container maxWidth={false} sx={{ py: { xs: 3, sm: 5 }, px: { xs: 3, sm: 5, md: 8 } }}>
         <Box sx={{ textAlign: 'center', mb: { xs: 3, sm: 5 } }}>
           <Fade in={true} timeout={800}>
             <Typography variant="h3" component="h2" sx={{ mb: { xs: 1, sm: 2 }, fontWeight: 600, fontSize: { xs: '1.75rem', sm: '2.25rem', md: '3rem' } }}>
@@ -531,7 +532,7 @@ export default function HomePage() {
         </Box>
       </Container>
 
-      <Container maxWidth="lg" sx={{ px: { xs: 2, sm: 3 } }}>
+      <Container maxWidth={false} sx={{ px: { xs: 3, sm: 5, md: 8 } }}>
         <Grid container spacing={{ xs: 3, sm: 4 }} sx={{ mt: { xs: 4, sm: 6, md: 8 }, mb: { xs: 2, sm: 4 } }}>
         <Grid item xs={12} lg={6}>
           <Fade in={true} timeout={1000}>

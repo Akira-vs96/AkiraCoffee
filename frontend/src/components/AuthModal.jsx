@@ -54,14 +54,14 @@ function LoginForm({ onSubmit, isLoading }) {
     <Box component="form" onSubmit={handleSubmit} sx={{ display: 'flex', flexDirection: 'column', gap: { xs: 2, sm: 3 } }}>
       <TextField
         fullWidth
-        label="Email"
+        label="Username или email"
         name="email"
-          type="email"
+          type="text"
           required
-          autoComplete="email"
+          autoComplete="username"
           value={form.email}
           onChange={handleChange}
-        placeholder="you@example.com"
+        placeholder="Akira или admin@akira.com"
         size={isMobile ? 'small' : 'medium'}
         InputProps={{
           startAdornment: (

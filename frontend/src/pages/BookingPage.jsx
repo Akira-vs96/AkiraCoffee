@@ -150,7 +150,7 @@ export default function BookingPage() {
   maxDate.setDate(maxDate.getDate() + 8)
 
   return (
-    <Container maxWidth="lg" sx={{ pt: { xs: 10, sm: 12 }, pb: 4, px: { xs: 2, sm: 3 } }}>
+    <Container maxWidth={false} sx={{ pt: { xs: 10, sm: 12 }, pb: 4, px: { xs: 3, sm: 4, md: 6 } }}>
       <Grid container spacing={{ xs: 3, sm: 4 }}>
         <Grid item xs={12} lg={7}>
           <Fade in={true} timeout={600}>

@@ -195,7 +195,7 @@ export default function UserOrdersPage() {
   }
 
   return (
-    <Container maxWidth="lg" sx={{ pt: { xs: 10, sm: 12 }, pb: 4, px: { xs: 2, sm: 3 } }}>
+    <Container maxWidth={false} sx={{ pt: { xs: 10, sm: 12 }, pb: 4, px: { xs: 3, sm: 4, md: 6 } }}>
       <Box sx={{ mb: { xs: 3, sm: 4 } }}>
         <Fade in={true} timeout={600}>
           <Typography

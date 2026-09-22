@@ -133,7 +133,7 @@ export default function MenuPage() {
   }
 
   return (
-    <Container maxWidth="lg" sx={{ pt: 12, pb: 4 }}>
+    <Container maxWidth={false} sx={{ pt: 12, pb: 4, px: { xs: 3, sm: 4, md: 6 } }}>
       <Box sx={{ textAlign: 'center', mb: 6 }}>
         <Fade in={true} timeout={600}>
           <Typography

@@ -88,12 +88,16 @@ export function AuthProvider({ children }) {
   }, [])
 
   const login = useCallback(async (credentials) => {
-    const { email, password } = credentials
-    if (!email || !password) {
+    const identifier = credentials.email?.trim()
+    const password = credentials.password
+    if (!identifier || !password) {
       showToast(t.enterEmailPassword, 'error')
       return
     }
-    const { token: receivedToken, user: receivedUser } = await loginRequest(credentials)
+    const { token: receivedToken, user: receivedUser } = await loginRequest({
+      email: identifier,
+      password,
+    })
     setToken(receivedToken)
     setUser(receivedUser)
     localStorage.setItem(TOKEN_STORAGE_KEY, receivedToken)

@@ -31,6 +31,7 @@ class User:
     @staticmethod
     def validate_credentials(username_or_email, password):
         """Проверяет учетные данные. Поддерживает вход по username или email."""
+        username_or_email = username_or_email.strip() if isinstance(username_or_email, str) else username_or_email
         hashed_password = hash_password(password)
         try:
             with closing(get_db_connection()) as conn:

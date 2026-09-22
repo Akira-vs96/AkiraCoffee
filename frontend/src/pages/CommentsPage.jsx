@@ -98,7 +98,7 @@ export default function CommentsPage() {
   }
 
   return (
-    <Container maxWidth="lg" sx={{ pt: { xs: 10, sm: 12 }, pb: 4, px: { xs: 2, sm: 3 } }}>
+    <Container maxWidth={false} sx={{ pt: { xs: 10, sm: 12 }, pb: 4, px: { xs: 3, sm: 4, md: 6 } }}>
       <Box sx={{ textAlign: 'center', mb: { xs: 4, sm: 6 } }}>
         <Fade in={true} timeout={600}>
           <Typography variant="h3" component="h1" sx={{ mb: 2, fontWeight: 700, fontSize: { xs: '1.75rem', sm: '2.25rem', md: '3rem' } }}>
