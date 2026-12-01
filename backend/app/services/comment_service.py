@@ -31,7 +31,13 @@ class CommentService:
         Returns:
             tuple: (is_valid, error_key_or_None, validated_data_or_None)
         """
-        text = data.get('text', '').strip()
+        if not isinstance(data, dict):
+            return False, 'comment_text_required', None
+
+        text = data.get('text', '')
+        if not isinstance(text, str):
+            return False, 'comment_text_required', None
+        text = text.strip()
         rating = data.get('rating', 5)
         
         if not text:

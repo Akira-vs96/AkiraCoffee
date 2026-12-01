@@ -1,24 +1,28 @@
 import logging
 from contextlib import closing
-from datetime import datetime
 
 from app.utils.database import get_db_connection
 
-
 logger = logging.getLogger(__name__)
+
 
 class Comment:
     @staticmethod
     def _serialize(row):
         return {
-            'id': row['id'],
-            'user_id': row['user_id'],
-            'username': row['username'],
-            'text': row['text'],
-            'rating': row['rating'],
-            'status': row['status'],
-            'created_at': row['created_at']
+            'id': row['id'], 'user_id': row['user_id'], 'username': row['username'],
+            'text': row['text'], 'rating': row['rating'], 'status': row['status'],
+            'created_at': row['created_at'],
         }
+
+    @staticmethod
+    def _select(where='TRUE'):
+        return f'''
+            SELECT c.id, c.user_id, u.username, c.text, c.rating,
+                   c.status_code AS status, c.created_at
+            FROM comments c JOIN users u ON u.id = c.user_id
+            WHERE {where}
+        '''
 
     @staticmethod
     def create(user_id, username, text, rating):
@@ -26,16 +30,14 @@ class Comment:
             with closing(get_db_connection()) as conn:
                 cursor = conn.cursor()
                 cursor.execute(
-                    '''
-                    INSERT INTO comments (user_id, username, text, rating, status, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?)
-                    ''',
-                    (user_id, username, text, rating, 'approved', datetime.now())
+                    '''INSERT INTO comments (user_id, text, rating, status_code)
+                       VALUES (%s, %s, %s, 'approved')''',
+                    (user_id, text, rating),
                 )
                 conn.commit()
             return True
         except Exception:
-            logger.exception("Comment creation error")
+            logger.exception('Comment creation error')
             return False
 
     @staticmethod
@@ -43,31 +45,22 @@ class Comment:
         try:
             with closing(get_db_connection()) as conn:
                 cursor = conn.cursor()
-
-                query = '''
-                    SELECT id, user_id, username, text, rating, status, created_at 
-                    FROM comments 
-                    WHERE status = 'approved'
-                '''
-
+                where = "c.status_code = 'approved'"
                 if filter_by == 'best':
-                    query += ' AND rating >= 4'
+                    where += ' AND c.rating >= 4'
                 elif filter_by == 'positive':
-                    query += ' AND rating >= 3'
+                    where += ' AND c.rating >= 3'
                 elif filter_by == 'negative':
-                    query += ' AND rating <= 2'
-
-                query += ' ORDER BY rating DESC, created_at DESC'
-
+                    where += ' AND c.rating <= 2'
+                query = Comment._select(where) + ' ORDER BY c.rating DESC, c.created_at DESC'
                 if limit:
-                    query += ' LIMIT ?'
+                    query += ' LIMIT %s'
                     cursor.execute(query, (limit,))
                 else:
                     cursor.execute(query)
-
                 return [Comment._serialize(row) for row in cursor.fetchall()]
         except Exception:
-            logger.exception("Error getting comments")
+            logger.exception('Error getting comments')
             return []
 
     @staticmethod
@@ -75,15 +68,10 @@ class Comment:
         try:
             with closing(get_db_connection()) as conn:
                 cursor = conn.cursor()
-                cursor.execute('''
-                    SELECT id, user_id, username, text, rating, status, created_at 
-                    FROM comments 
-                    WHERE status = 'pending'
-                    ORDER BY created_at DESC
-                ''')
+                cursor.execute(Comment._select("c.status_code = 'pending'") + ' ORDER BY c.created_at DESC')
                 return [Comment._serialize(row) for row in cursor.fetchall()]
         except Exception:
-            logger.exception("Error getting pending comments")
+            logger.exception('Error getting pending comments')
             return []
 
     @staticmethod
@@ -91,18 +79,11 @@ class Comment:
         try:
             with closing(get_db_connection()) as conn:
                 cursor = conn.cursor()
-                cursor.execute(
-                    '''
-                    UPDATE comments 
-                    SET status = ? 
-                    WHERE id = ?
-                    ''',
-                    (status, comment_id)
-                )
+                cursor.execute('UPDATE comments SET status_code = %s WHERE id = %s', (status, comment_id))
                 conn.commit()
-            return True
+                return cursor.rowcount > 0
         except Exception:
-            logger.exception("Error updating comment status for %s", comment_id)
+            logger.exception('Error updating comment status for %s', comment_id)
             return False
 
     @staticmethod
@@ -110,11 +91,11 @@ class Comment:
         try:
             with closing(get_db_connection()) as conn:
                 cursor = conn.cursor()
-                cursor.execute('DELETE FROM comments WHERE id = ?', (comment_id,))
+                cursor.execute('DELETE FROM comments WHERE id = %s', (comment_id,))
                 conn.commit()
-            return True
+                return cursor.rowcount > 0
         except Exception:
-            logger.exception("Error deleting comment %s", comment_id)
+            logger.exception('Error deleting comment %s', comment_id)
             return False
 
     @staticmethod
@@ -122,23 +103,14 @@ class Comment:
         try:
             with closing(get_db_connection()) as conn:
                 cursor = conn.cursor()
-
-                cursor.execute('SELECT COUNT(*) AS total FROM comments WHERE status = "approved"')
-                total_row = cursor.fetchone()
-                total = total_row['total'] if total_row else 0
-
-                cursor.execute('SELECT AVG(rating) AS avg_rating FROM comments WHERE status = "approved"')
-                avg_row = cursor.fetchone()
-                avg_rating = avg_row['avg_rating'] if avg_row and avg_row['avg_rating'] is not None else 0
-
-                cursor.execute('SELECT rating, COUNT(*) AS count FROM comments WHERE status = "approved" GROUP BY rating')
-                rating_stats = {row['rating']: row['count'] for row in cursor.fetchall()}
-
+                cursor.execute("SELECT COUNT(*) AS total, COALESCE(AVG(rating), 0) AS avg_rating FROM comments WHERE status_code = 'approved'")
+                summary = cursor.fetchone()
+                cursor.execute("SELECT rating, COUNT(*) AS count FROM comments WHERE status_code = 'approved' GROUP BY rating")
                 return {
-                    'total': total,
-                    'average_rating': round(avg_rating, 1) if avg_rating else 0,
-                    'rating_stats': rating_stats
+                    'total': summary['total'],
+                    'average_rating': round(float(summary['avg_rating']), 1),
+                    'rating_stats': {row['rating']: row['count'] for row in cursor.fetchall()},
                 }
         except Exception:
-            logger.exception("Error getting comment stats")
+            logger.exception('Error getting comment stats')
             return {'total': 0, 'average_rating': 0, 'rating_stats': {}}

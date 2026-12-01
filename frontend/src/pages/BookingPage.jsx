@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { showToast } from '../utils/toast'
 import {
   Card,
@@ -25,8 +25,9 @@ import {
   Person as PersonIcon,
   Restaurant as RestaurantIcon,
   Notes as NotesIcon,
+  Chair as ChairIcon,
 } from '@mui/icons-material'
-import { createBooking } from '../api/bookings'
+import { createBooking, fetchTableAvailability, fetchTableLayout } from '../api/bookings'
 import { useAuth } from '../context/AuthContext'
 import { useLanguage } from '../context/LanguageContext'
 import { translations } from '../constants/translations'
@@ -40,12 +41,75 @@ const initialForm = {
   notes: '',
 }
 
+const FLOOR_TABLES = [
+  { id: 'table-1', label: '1', seats: 2, x: 12, y: 18 },
+  { id: 'table-2', label: '2', seats: 2, x: 36, y: 18 },
+  { id: 'table-3', label: '3', seats: 4, x: 64, y: 18 },
+  { id: 'table-4', label: '4', seats: 4, x: 86, y: 18 },
+  { id: 'table-5', label: '5', seats: 6, x: 18, y: 55 },
+  { id: 'table-6', label: '6', seats: 4, x: 47, y: 55 },
+  { id: 'table-7', label: '7', seats: 6, x: 77, y: 55 },
+  { id: 'table-8', label: '8', seats: 2, x: 18, y: 84 },
+  { id: 'table-9', label: '9', seats: 2, x: 47, y: 84 },
+  { id: 'table-10', label: '10', seats: 4, x: 77, y: 84 },
+]
+
 export default function BookingPage() {
   const { isLoggedIn, user, openAuthModal } = useAuth()
   const { language } = useLanguage()
   const t = translations[language] || translations['kk']
   const [form, setForm] = useState(initialForm)
   const [isLoading, setIsLoading] = useState(false)
+  const [occupiedTables, setOccupiedTables] = useState([])
+  const [isLoadingAvailability, setIsLoadingAvailability] = useState(false)
+  const [selectedTable, setSelectedTable] = useState('')
+  const [floorTables, setFloorTables] = useState(FLOOR_TABLES)
+
+  useEffect(() => {
+    fetchTableLayout()
+      .then((data) => {
+        if (Array.isArray(data?.tables) && data.tables.length > 0) {
+          setFloorTables(data.tables.map((table) => ({
+            ...table,
+            id: table.code,
+            label: table.code.replace('table-', ''),
+            x: Number(table.position_x),
+            y: Number(table.position_y),
+          })))
+        }
+      })
+      .catch(() => {})
+  }, [])
+
+  const availableTables = useMemo(() => floorTables.filter((table) => (
+    table.seats >= Number(form.guests || 1) && !occupiedTables.includes(table.id)
+  )), [floorTables, form.guests, occupiedTables])
+
+  useEffect(() => {
+    if (selectedTable && !availableTables.some((table) => table.id === selectedTable)) {
+      setSelectedTable('')
+    }
+  }, [availableTables, selectedTable])
+
+  useEffect(() => {
+    if (!form.date || !form.time) {
+      setOccupiedTables([])
+      return undefined
+    }
+    let cancelled = false
+    setIsLoadingAvailability(true)
+    fetchTableAvailability(form.date, form.time)
+      .then((data) => {
+        if (!cancelled) setOccupiedTables(data?.occupied_table_types || [])
+      })
+      .catch(() => {
+        if (!cancelled) setOccupiedTables([])
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingAvailability(false)
+      })
+    return () => { cancelled = true }
+  }, [form.date, form.time])
 
   useEffect(() => {
     if (user) {
@@ -98,12 +162,18 @@ export default function BookingPage() {
         return
       }
     }
+
+    if (!selectedTable) {
+      showToast(t.selectTableError, 'error')
+      return
+    }
     
     try {
       setIsLoading(true)
       const bookingData = {
         ...form,
         guests: guestsNum,
+        table_type: selectedTable,
       }
       await createBooking(bookingData)
       showToast(t.bookingSuccess, 'success')
@@ -111,6 +181,7 @@ export default function BookingPage() {
         ...initialForm,
         name: user?.name ?? user?.username ?? '',
       })
+      setSelectedTable('')
     } catch (error) {
       // Ошибка уже обработана в API
     } finally {
@@ -295,6 +366,34 @@ export default function BookingPage() {
                         ),
                       }}
                     />
+                  </Grid>
+
+                  <Grid item xs={12}>
+                    <Paper elevation={0} sx={{ p: { xs: 2, sm: 3 }, borderRadius: 2, bgcolor: 'rgba(255,255,255,.72)', border: '1px solid rgba(164,90,50,.16)' }}>
+                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 2, mb: 2 }}>
+                        <Box>
+                          <Typography variant="h6" sx={{ fontWeight: 700 }}>{t.chooseTable}</Typography>
+                          <Typography variant="body2" color="text.secondary">{t.chooseTableDescription}</Typography>
+                        </Box>
+                        <Chip icon={<ChairIcon />} label={isLoadingAvailability ? t.updatingAvailability : `${availableTables.length} ${t.availableTables}`} size="small" color={availableTables.length ? 'success' : 'error'} variant="outlined" />
+                      </Box>
+                      <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', mb: 2 }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: .75 }}><Box sx={{ width: 12, height: 12, borderRadius: '50%', bgcolor: '#55a66d' }} /><Typography variant="caption">{t.tableFree}</Typography></Box>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: .75 }}><Box sx={{ width: 12, height: 12, borderRadius: '50%', bgcolor: '#d45c5c' }} /><Typography variant="caption">{t.tableBusy}</Typography></Box>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: .75 }}><Box sx={{ width: 12, height: 12, borderRadius: '50%', bgcolor: '#a45a32' }} /><Typography variant="caption">{t.tableSelected}</Typography></Box>
+                      </Box>
+                      <Box sx={{ position: 'relative', height: { xs: 300, sm: 360 }, borderRadius: 2, overflow: 'hidden', bgcolor: '#eadfce', backgroundImage: 'linear-gradient(rgba(255,255,255,.28) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.28) 1px, transparent 1px)', backgroundSize: '32px 32px' }}>
+                        <Typography variant="caption" sx={{ position: 'absolute', top: 12, left: 14, color: 'text.secondary', fontWeight: 600 }}>{t.window}</Typography>
+                        <Box sx={{ position: 'absolute', right: 12, top: 12, px: 1.5, py: .75, borderRadius: 1, bgcolor: 'rgba(103,73,47,.14)', color: 'text.secondary', fontSize: 12 }}>{t.counter}</Box>
+                        {floorTables.map((table) => {
+                          const isBusy = occupiedTables.includes(table.id)
+                          const tooSmall = table.seats < Number(form.guests || 1)
+                          const isSelected = selectedTable === table.id
+                          return <Button key={table.id} type="button" disabled={isBusy || tooSmall} onClick={() => setSelectedTable(table.id)} aria-label={`${t.table} ${table.label}`} sx={{ position: 'absolute', left: `${table.x}%`, top: `${table.y}%`, transform: 'translate(-50%, -50%)', minWidth: { xs: 52, sm: 64 }, width: { xs: 52, sm: 64 }, height: { xs: 52, sm: 64 }, borderRadius: table.seats >= 6 ? 2 : '50%', p: 0, color: '#fff', bgcolor: isBusy ? '#d45c5c' : isSelected ? '#a45a32' : tooSmall ? '#b9afa1' : '#55a66d', boxShadow: isSelected ? '0 0 0 4px rgba(164,90,50,.25)' : '0 3px 8px rgba(63,44,29,.16)', '&:hover': { bgcolor: isBusy || tooSmall ? undefined : '#8b4725' }, '&.Mui-disabled': { color: '#fff', bgcolor: isBusy ? '#d45c5c' : '#b9afa1' } }}><Box><Typography sx={{ fontWeight: 800, lineHeight: 1 }}>{table.label}</Typography><Typography variant="caption" sx={{ fontSize: 10 }}>{table.seats} {t.seats}</Typography></Box></Button>
+                        })}
+                      </Box>
+                      <Typography variant="body2" sx={{ mt: 1.5, color: selectedTable ? 'primary.main' : 'text.secondary', fontWeight: selectedTable ? 600 : 400 }}>{selectedTable ? `${t.selectedTable}: ${selectedTable.replace('table-', '')}` : t.selectTableHint}</Typography>
+                    </Paper>
                   </Grid>
 
                   <Grid item xs={12}>

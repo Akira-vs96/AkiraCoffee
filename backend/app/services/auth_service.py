@@ -103,15 +103,15 @@ class AuthService:
         # Генерируем токен на основе user_id и username
         token = hashlib.sha256(f"{user_data['id']}{user_data['username']}".encode()).hexdigest()
         
-        # Определяем роль пользователя (админ если username = 'Akira')
-        user_data['role'] = 'ADMIN' if user_data['username'] == 'Akira' else 'USER'
+        # Роль приходит из нормализованной таблицы user_roles.
+        user_data['role'] = user_data.get('role', 'USER')
         user_data['token'] = token
         
         return user_data
     
     @staticmethod
     def get_user_role(username):
-        """Определяет роль пользователя"""
+        """Legacy fallback for callers that only have a username."""
         return 'ADMIN' if username == 'Akira' else 'USER'
     
     @staticmethod
@@ -119,7 +119,7 @@ class AuthService:
         """Получает пользователя по ID"""
         user_data = User.get_by_id(user_id)
         if user_data:
-            user_data['role'] = AuthService.get_user_role(user_data['username'])
+            user_data['role'] = user_data.get('role', AuthService.get_user_role(user_data['username']))
         return user_data
     
     @staticmethod

@@ -1,5 +1,6 @@
 pywebview
 Flask
 Flask-CORS
+psycopg2-binary
 prometheus-client
 graphyte

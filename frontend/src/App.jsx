@@ -3,6 +3,7 @@ import { Routes, Route, useLocation } from 'react-router-dom'
 import { CircularProgress, Box } from '@mui/material'
 import { useAuth } from './context/AuthContext'
 import Navbar from './components/Navbar'
+import Footer from './components/Footer'
 import AuthModal from './components/AuthModal'
 import ProtectedRoute from './components/ProtectedRoute'
 
@@ -43,64 +44,70 @@ export default function App() {
   const { isAuthModalOpen } = useAuth()
 
   return (
-    <div className="min-h-screen" style={{ backgroundColor: '#f7f2eb', color: '#2c1f16' }}>
+    <div
+      className="min-h-screen flex flex-col"
+      style={{ backgroundColor: '#FAF6F0', color: '#1F1611' }}
+    >
       <ScrollToTop />
       <Navbar />
       <AuthModal isOpen={isAuthModalOpen} />
-      <Routes>
-        <Route
-          path="/"
-          element={
-            <Suspense fallback={<PageLoader />}>
-              <HomePage />
-            </Suspense>
-          }
-        />
-        <Route
-          path="/menu"
-          element={
-            <Suspense fallback={<PageLoader />}>
-              <MenuPage />
-            </Suspense>
-          }
-        />
-        <Route
-          path="/book-table"
-          element={
-            <Suspense fallback={<PageLoader />}>
-              <BookingPage />
-            </Suspense>
-          }
-        />
-        <Route
-          path="/reviews"
-          element={
-            <Suspense fallback={<PageLoader />}>
-              <CommentsPage />
-            </Suspense>
-          }
-        />
-        <Route
-          path="/my-orders"
-          element={
-            <ProtectedRoute>
+      <main className="flex-1">
+        <Routes>
+          <Route
+            path="/"
+            element={
               <Suspense fallback={<PageLoader />}>
-                <UserOrdersPage />
+                <HomePage />
               </Suspense>
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/admin"
-          element={
-            <ProtectedRoute roles={["ADMIN"]}>
+            }
+          />
+          <Route
+            path="/menu"
+            element={
               <Suspense fallback={<PageLoader />}>
-                <AdminDashboard />
+                <MenuPage />
               </Suspense>
-            </ProtectedRoute>
-          }
-        />
-      </Routes>
+            }
+          />
+          <Route
+            path="/book-table"
+            element={
+              <Suspense fallback={<PageLoader />}>
+                <BookingPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/reviews"
+            element={
+              <Suspense fallback={<PageLoader />}>
+                <CommentsPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/my-orders"
+            element={
+              <ProtectedRoute>
+                <Suspense fallback={<PageLoader />}>
+                  <UserOrdersPage />
+                </Suspense>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin"
+            element={
+              <ProtectedRoute roles={["ADMIN"]}>
+                <Suspense fallback={<PageLoader />}>
+                  <AdminDashboard />
+                </Suspense>
+              </ProtectedRoute>
+            }
+          />
+        </Routes>
+      </main>
+      <Footer />
     </div>
   )
 }

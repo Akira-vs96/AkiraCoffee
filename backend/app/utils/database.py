@@ -1,481 +1,284 @@
-import os
-import sqlite3
+"""PostgreSQL connection management, 3NF schema and safe initial seed."""
+
+from __future__ import annotations
+
 import logging
+import os
+from contextlib import contextmanager
+
+import psycopg2
+from psycopg2 import pool
+from psycopg2.extras import RealDictCursor
 
 from app.utils.security import hash_password
 
-
 LOGGER = logging.getLogger(__name__)
-
-BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
-# В Docker используем /app/data для хранения БД, иначе локальную директорию
-DATA_DIR = os.environ.get('DB_DATA_DIR', os.path.join(BASE_DIR, 'data'))
-os.makedirs(DATA_DIR, exist_ok=True)
-DB_PATH = os.path.join(DATA_DIR, 'users.db')
+_POOL: pool.ThreadedConnectionPool | None = None
 
 
-def get_db_connection():
-    conn = sqlite3.connect(
-        DB_PATH,
-        detect_types=sqlite3.PARSE_DECLTYPES | sqlite3.PARSE_COLNAMES
+def _dsn() -> str:
+    return os.getenv(
+        'DATABASE_URL',
+        'postgresql://akira:akira_password@db:5432/akira_coffee',
     )
-    conn.row_factory = sqlite3.Row
-    return conn
 
-def _ensure_column(cursor, table_name, column_name, column_definition):
-    cursor.execute(f"PRAGMA table_info({table_name})")
-    existing_columns = {row[1] for row in cursor.fetchall()}
-    if column_name not in existing_columns:
+
+def _get_pool() -> pool.ThreadedConnectionPool:
+    global _POOL
+    if _POOL is None:
+        _POOL = pool.ThreadedConnectionPool(1, 12, dsn=_dsn())
+    return _POOL
+
+
+class DatabaseConnection:
+    """Compatibility wrapper returning mapping-like PostgreSQL rows."""
+
+    def __init__(self, raw_connection):
+        self._raw = raw_connection
+
+    def cursor(self):
+        return self._raw.cursor(cursor_factory=RealDictCursor)
+
+    def commit(self):
+        self._raw.commit()
+
+    def rollback(self):
+        self._raw.rollback()
+
+    def close(self):
+        # A SELECT also opens a PostgreSQL transaction. Reset it before the
+        # pooled connection can be handed to another request.
+        self._raw.rollback()
+        _get_pool().putconn(self._raw)
+
+
+def get_db_connection() -> DatabaseConnection:
+    return DatabaseConnection(_get_pool().getconn())
+
+
+@contextmanager
+def transaction():
+    connection = get_db_connection()
+    try:
+        yield connection
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+
+
+SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS roles (
+    id BIGSERIAL PRIMARY KEY, code VARCHAR(40) NOT NULL UNIQUE, name VARCHAR(120) NOT NULL
+);
+CREATE TABLE IF NOT EXISTS users (
+    id BIGSERIAL PRIMARY KEY, username VARCHAR(80) NOT NULL UNIQUE,
+    email VARCHAR(255) NOT NULL UNIQUE, password VARCHAR(255) NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS user_roles (
+    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    role_id BIGINT NOT NULL REFERENCES roles(id) ON DELETE RESTRICT,
+    PRIMARY KEY (user_id, role_id)
+);
+CREATE TABLE IF NOT EXISTS table_zones (
+    id BIGSERIAL PRIMARY KEY, code VARCHAR(40) NOT NULL UNIQUE, name VARCHAR(120) NOT NULL
+);
+CREATE TABLE IF NOT EXISTS restaurant_tables (
+    id BIGSERIAL PRIMARY KEY, code VARCHAR(40) NOT NULL UNIQUE,
+    zone_id BIGINT NOT NULL REFERENCES table_zones(id) ON DELETE RESTRICT,
+    seats SMALLINT NOT NULL CHECK (seats BETWEEN 1 AND 50),
+    position_x NUMERIC(5,2) NOT NULL DEFAULT 0, position_y NUMERIC(5,2) NOT NULL DEFAULT 0,
+    shape VARCHAR(20) NOT NULL DEFAULT 'round', active BOOLEAN NOT NULL DEFAULT TRUE
+);
+CREATE TABLE IF NOT EXISTS booking_statuses (
+    code VARCHAR(30) PRIMARY KEY, name VARCHAR(80) NOT NULL
+);
+CREATE TABLE IF NOT EXISTS bookings (
+    id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    table_id BIGINT NOT NULL REFERENCES restaurant_tables(id) ON DELETE RESTRICT,
+    starts_at TIMESTAMPTZ NOT NULL, ends_at TIMESTAMPTZ NOT NULL,
+    guests SMALLINT NOT NULL CHECK (guests BETWEEN 1 AND 50),
+    status_code VARCHAR(30) NOT NULL REFERENCES booking_statuses(code) ON DELETE RESTRICT,
+    notes TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), CHECK (ends_at > starts_at)
+);
+CREATE INDEX IF NOT EXISTS idx_bookings_table_interval ON bookings(table_id, starts_at, ends_at);
+CREATE INDEX IF NOT EXISTS idx_bookings_user_date ON bookings(user_id, starts_at DESC);
+CREATE TABLE IF NOT EXISTS menu_categories (
+    id BIGSERIAL PRIMARY KEY, code VARCHAR(60) NOT NULL UNIQUE, name VARCHAR(120) NOT NULL,
+    active BOOLEAN NOT NULL DEFAULT TRUE
+);
+CREATE TABLE IF NOT EXISTS menu_items (
+    id BIGSERIAL PRIMARY KEY, category_id BIGINT NOT NULL REFERENCES menu_categories(id) ON DELETE RESTRICT,
+    canonical_name VARCHAR(160) NOT NULL UNIQUE, available BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS menu_item_translations (
+    menu_item_id BIGINT NOT NULL REFERENCES menu_items(id) ON DELETE CASCADE,
+    language_code VARCHAR(10) NOT NULL, name VARCHAR(160) NOT NULL, description TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (menu_item_id, language_code)
+);
+CREATE TABLE IF NOT EXISTS menu_item_prices (
+    id BIGSERIAL PRIMARY KEY, menu_item_id BIGINT NOT NULL REFERENCES menu_items(id) ON DELETE CASCADE,
+    currency CHAR(3) NOT NULL DEFAULT 'KZT', amount NUMERIC(12,2) NOT NULL CHECK (amount >= 0),
+    valid_from TIMESTAMPTZ NOT NULL DEFAULT NOW(), valid_to TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_current_menu_item_price
+    ON menu_item_prices(menu_item_id, currency) WHERE valid_to IS NULL;
+CREATE TABLE IF NOT EXISTS order_types (code VARCHAR(30) PRIMARY KEY, name VARCHAR(80) NOT NULL);
+CREATE TABLE IF NOT EXISTS order_statuses (code VARCHAR(30) PRIMARY KEY, name VARCHAR(80) NOT NULL);
+CREATE TABLE IF NOT EXISTS orders (
+    id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    booking_id BIGINT REFERENCES bookings(id) ON DELETE SET NULL,
+    order_type_code VARCHAR(30) NOT NULL REFERENCES order_types(code) ON DELETE RESTRICT,
+    status_code VARCHAR(30) NOT NULL REFERENCES order_statuses(code) ON DELETE RESTRICT,
+    total_amount NUMERIC(12,2) NOT NULL CHECK (total_amount >= 0),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), ready_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_orders_user_created ON orders(user_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS order_items (
+    id BIGSERIAL PRIMARY KEY, order_id BIGINT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+    menu_item_id BIGINT NOT NULL REFERENCES menu_items(id) ON DELETE RESTRICT,
+    quantity INTEGER NOT NULL CHECK (quantity > 0), unit_price NUMERIC(12,2) NOT NULL CHECK (unit_price >= 0)
+);
+CREATE TABLE IF NOT EXISTS comment_statuses (code VARCHAR(30) PRIMARY KEY, name VARCHAR(80) NOT NULL);
+CREATE TABLE IF NOT EXISTS comments (
+    id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    text TEXT NOT NULL, rating SMALLINT NOT NULL CHECK (rating BETWEEN 1 AND 5),
+    status_code VARCHAR(30) NOT NULL REFERENCES comment_statuses(code) ON DELETE RESTRICT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS payment_statuses (code VARCHAR(30) PRIMARY KEY, name VARCHAR(80) NOT NULL);
+CREATE TABLE IF NOT EXISTS payments (
+    id BIGSERIAL PRIMARY KEY, order_id BIGINT NOT NULL REFERENCES orders(id) ON DELETE RESTRICT,
+    provider VARCHAR(60) NOT NULL, provider_transaction_id VARCHAR(160) UNIQUE,
+    amount NUMERIC(12,2) NOT NULL CHECK (amount >= 0), currency CHAR(3) NOT NULL DEFAULT 'KZT',
+    status_code VARCHAR(30) NOT NULL REFERENCES payment_statuses(code) ON DELETE RESTRICT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS notifications (
+    id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    type VARCHAR(60) NOT NULL, title VARCHAR(160) NOT NULL, body TEXT NOT NULL,
+    read_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS audit_logs (
+    id BIGSERIAL PRIMARY KEY, actor_user_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    action VARCHAR(100) NOT NULL, entity_type VARCHAR(60) NOT NULL, entity_id BIGINT,
+    details JSONB NOT NULL DEFAULT '{}'::jsonb, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+"""
+
+
+def _seed_reference_data(cursor):
+    cursor.executemany(
+        'INSERT INTO roles (code, name) VALUES (%s, %s) ON CONFLICT (code) DO NOTHING',
+        [('USER', 'Пользователь'), ('ADMIN', 'Администратор'), ('BARISTA', 'Бариста')],
+    )
+    cursor.executemany(
+        'INSERT INTO booking_statuses (code, name) VALUES (%s, %s) ON CONFLICT DO NOTHING',
+        [('confirmed', 'Подтверждено'), ('cancelled', 'Отменено'), ('completed', 'Завершено'), ('no_show', 'Не пришёл')],
+    )
+    cursor.executemany(
+        'INSERT INTO order_types (code, name) VALUES (%s, %s) ON CONFLICT DO NOTHING',
+        [('dine_in', 'В кофейне'), ('takeaway', 'С собой'), ('delivery', 'Доставка')],
+    )
+    cursor.executemany(
+        'INSERT INTO order_statuses (code, name) VALUES (%s, %s) ON CONFLICT DO NOTHING',
+        [('pending', 'Новый'), ('in_progress', 'Готовится'), ('served', 'Выдан'), ('cancelled', 'Отменён')],
+    )
+    cursor.executemany(
+        'INSERT INTO comment_statuses (code, name) VALUES (%s, %s) ON CONFLICT DO NOTHING',
+        [('pending', 'На модерации'), ('approved', 'Опубликован'), ('rejected', 'Отклонён')],
+    )
+    cursor.executemany(
+        'INSERT INTO payment_statuses (code, name) VALUES (%s, %s) ON CONFLICT DO NOTHING',
+        [('pending', 'Ожидает оплаты'), ('paid', 'Оплачен'), ('failed', 'Ошибка'), ('refunded', 'Возвращён')],
+    )
+
+
+def _seed_tables(cursor):
+    cursor.executemany(
+        'INSERT INTO table_zones (code, name) VALUES (%s, %s) ON CONFLICT DO NOTHING',
+        [('main', 'Основной зал'), ('window', 'У окна'), ('bar', 'Бар')],
+    )
+    cursor.execute('SELECT id, code FROM table_zones')
+    zones = {row['code']: row['id'] for row in cursor.fetchall()}
+    tables = [
+        ('table-1', 'window', 2, 12, 18, 'round'), ('table-2', 'window', 2, 36, 18, 'round'),
+        ('table-3', 'main', 4, 64, 18, 'round'), ('table-4', 'main', 4, 86, 18, 'round'),
+        ('table-5', 'main', 6, 18, 55, 'square'), ('table-6', 'main', 4, 47, 55, 'round'),
+        ('table-7', 'main', 6, 77, 55, 'square'), ('table-8', 'bar', 2, 18, 84, 'round'),
+        ('table-9', 'bar', 2, 47, 84, 'round'), ('table-10', 'bar', 4, 77, 84, 'round'),
+    ]
+    cursor.executemany(
+        '''INSERT INTO restaurant_tables (code, zone_id, seats, position_x, position_y, shape)
+           VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (code) DO NOTHING''',
+        [(code, zones[zone], seats, x, y, shape) for code, zone, seats, x, y, shape in tables],
+    )
+
+
+def _seed_menu(cursor):
+    items = [
+        ('coffee', 'Эспрессо', 850, 'Классический крепкий кофе'), ('coffee', 'Капучино', 1200, 'Кофе с молочной пенкой'),
+        ('coffee', 'Латте', 1300, 'Нежный кофе с молоком'), ('coffee', 'Американо', 900, 'Чёрный кофе по-американски'),
+        ('coffee', 'Мокка', 1400, 'Кофе с шоколадом'), ('coffee', 'Раф', 1500, 'Нежный сливочный кофе'),
+        ('desserts', 'Чизкейк Нью-Йорк', 2200, 'Классический чизкейк'), ('desserts', 'Тирамису', 2000, 'Итальянский десерт с кофе'),
+        ('desserts', 'Макарун', 700, 'Нежное миндальное печенье'), ('food', 'Авокадо-тост', 1900, 'Тост с авокадо и свежими овощами'),
+        ('food', 'Клаб-сэндвич', 2400, 'Сэндвич с курицей и овощами'), ('food', 'Круассан', 1100, 'Свежий сливочный круассан'),
+    ]
+    cursor.executemany(
+        'INSERT INTO menu_categories (code, name) VALUES (%s, %s) ON CONFLICT DO NOTHING',
+        [('coffee', 'Кофе'), ('desserts', 'Десерты'), ('food', 'Еда')],
+    )
+    cursor.execute('SELECT id, code FROM menu_categories')
+    categories = {row['code']: row['id'] for row in cursor.fetchall()}
+    for category, name, price, description in items:
         cursor.execute(
-            f"ALTER TABLE {table_name} ADD COLUMN {column_name} {column_definition}"
+            '''INSERT INTO menu_items (category_id, canonical_name) VALUES (%s, %s)
+               ON CONFLICT (canonical_name) DO UPDATE SET category_id = EXCLUDED.category_id RETURNING id''',
+            (categories[category], name),
         )
-        LOGGER.info("Добавлен столбец %s в таблицу %s", column_name, table_name)
+        item_id = cursor.fetchone()['id']
+        for language_code in ('ru', 'kk'):
+            cursor.execute(
+                '''INSERT INTO menu_item_translations (menu_item_id, language_code, name, description)
+                   VALUES (%s, %s, %s, %s) ON CONFLICT (menu_item_id, language_code) DO NOTHING''',
+                (item_id, language_code, name, description),
+            )
+        cursor.execute(
+            '''INSERT INTO menu_item_prices (menu_item_id, amount) VALUES (%s, %s)
+               ON CONFLICT (menu_item_id, currency) WHERE valid_to IS NULL DO NOTHING''',
+            (item_id, price),
+        )
 
 
 def init_db():
-    conn = get_db_connection()
-    c = conn.cursor()
-    
-    # 1. Таблица пользователей
-    c.execute('''
-        CREATE TABLE IF NOT EXISTS users (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            username TEXT UNIQUE NOT NULL,
-            email TEXT UNIQUE NOT NULL,
-            password TEXT NOT NULL,
-            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-        )
-    ''')
-    
-    # 2. Таблица бронирования столиков
-    c.execute('''
-        CREATE TABLE IF NOT EXISTS table_bookings (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id INTEGER NOT NULL,
-            booking_date DATE NOT NULL,
-            booking_time TIME NOT NULL,
-            guests INTEGER NOT NULL,
-            table_type TEXT NOT NULL,
-            status TEXT DEFAULT 'confirmed', -- 'confirmed', 'cancelled', 'completed'
-            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-            FOREIGN KEY (user_id) REFERENCES users (id)
-        )
-    ''')
-    
-    # 3. Таблица товаров меню (с поддержкой многоязычности)
-    c.execute('''
-        CREATE TABLE IF NOT EXISTS menu_items (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            name TEXT UNIQUE NOT NULL,
-            name_kk TEXT,
-            name_ru TEXT,
-            price REAL NOT NULL,
-            description TEXT,
-            description_kk TEXT,
-            description_ru TEXT,
-            category TEXT NOT NULL,
-            available INTEGER NOT NULL DEFAULT 1
-        )
-    ''')
-    
-    # 4. Таблица заказов еды/кофе (Обновлена: удалено items, добавлено ready_at)
-    c.execute('''
-        CREATE TABLE IF NOT EXISTS food_orders (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id INTEGER NOT NULL,
-            total_price REAL NOT NULL,
-            table_booking_id INTEGER,
-            order_type TEXT DEFAULT 'dine_in', -- 'dine_in', 'takeaway'
-            status TEXT DEFAULT 'pending', -- 'pending', 'in_progress', 'served', 'cancelled'
-            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-            ready_at DATETIME, -- Время, к которому заказ должен быть готов
-            FOREIGN KEY (user_id) REFERENCES users (id),
-            FOREIGN KEY (table_booking_id) REFERENCES table_bookings (id)
-        )
-    ''')
-    
-    # 5. Таблица элементов заказа (НОВАЯ)
-    c.execute('''
-        CREATE TABLE IF NOT EXISTS order_items (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            order_id INTEGER NOT NULL,
-            menu_item_id INTEGER NOT NULL,
-            quantity INTEGER NOT NULL,
-            item_price REAL NOT NULL, -- Цена на момент заказа
-            FOREIGN KEY (order_id) REFERENCES food_orders (id),
-            FOREIGN KEY (menu_item_id) REFERENCES menu_items (id)
-        )
-    ''')
-
-    # 6. Таблица комментариев
-    c.execute('''
-        CREATE TABLE IF NOT EXISTS comments (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id INTEGER NOT NULL,
-            username TEXT NOT NULL,
-            text TEXT NOT NULL,
-            rating INTEGER NOT NULL,
-            status TEXT DEFAULT 'approved',
-            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-            FOREIGN KEY (user_id) REFERENCES users (id)
-        )
-    ''')
-
-    # Убеждаемся, что в menu_items есть все необходимые колонки для старых схем
-    _ensure_column(c, 'menu_items', 'available', 'INTEGER NOT NULL DEFAULT 1')
-    _ensure_column(c, 'menu_items', 'name_kk', 'TEXT')
-    _ensure_column(c, 'menu_items', 'name_ru', 'TEXT')
-    _ensure_column(c, 'menu_items', 'description_kk', 'TEXT')
-    _ensure_column(c, 'menu_items', 'description_ru', 'TEXT')
-    c.execute("UPDATE menu_items SET available = 1 WHERE available IS NULL")
-    
-    # Мигрируем существующие данные: заполняем переводы для ВСЕХ существующих записей
+    connection = get_db_connection()
     try:
-        from app.utils.translations import MENU_TRANSLATIONS
-        # Получаем ВСЕ записи меню для заполнения переводов
-        c.execute("SELECT id, name, description FROM menu_items")
-        rows = c.fetchall()
-        updated_count = 0
-        for row in rows:
-            item_id, name = row['id'], row['name']
-            description = row['description'] if row['description'] else ''
-            
-            # Проверяем текущие значения переводов
-            c.execute('SELECT name_kk, name_ru, description_kk, description_ru FROM menu_items WHERE id = ?', (item_id,))
-            check_row = c.fetchone()
-            needs_update = False
-            
-            if check_row:
-                name_kk_current = check_row[0] if check_row[0] else ''
-                name_ru_current = check_row[1] if check_row[1] else ''
-                desc_kk_current = check_row[2] if check_row[2] else ''
-                desc_ru_current = check_row[3] if check_row[3] else ''
-                
-                # Обновляем, если хотя бы одно поле пустое
-                if not name_kk_current or not name_ru_current or not desc_kk_current or not desc_ru_current:
-                    needs_update = True
-            else:
-                needs_update = True
-            
-            if needs_update:
-                if name in MENU_TRANSLATIONS:
-                    trans = MENU_TRANSLATIONS[name]
-                    name_kk = trans.get('kk', name)
-                    name_ru = trans.get('ru', name)
-                    desc_kk = trans.get('description_kk', description or '')
-                    desc_ru = trans.get('description_ru', description or '')
-                else:
-                    # Если перевода нет, используем оригинальные значения
-                    name_kk = name
-                    name_ru = name
-                    desc_kk = description or ''
-                    desc_ru = description or ''
-                
-                c.execute('''
-                    UPDATE menu_items 
-                    SET name_kk = ?, name_ru = ?, description_kk = ?, description_ru = ?
-                    WHERE id = ?
-                ''', (name_kk, name_ru, desc_kk, desc_ru))
-                updated_count += 1
-                LOGGER.info("  Обновлены переводы для: %s (ID: %d) - kk: %s, ru: %s", name, item_id, name_kk, name_ru)
-        
-        if updated_count > 0:
-            conn.commit()
-            LOGGER.info("✅ Миграция переводов для %d существующих записей меню выполнена.", updated_count)
-        else:
-            LOGGER.info("ℹ️ Все переводы уже заполнены.")
-    except Exception as e:
-        LOGGER.warning("⚠️ Ошибка при миграции переводов: %s. Продолжаем работу...", e)
-        import traceback
-        LOGGER.error(traceback.format_exc())
-
-    # Вставляем начальные данные в menu_items, если таблица пуста
-    c.execute("SELECT COUNT(*) FROM menu_items")
-    if c.fetchone()[0] == 0:
-        try:
-            # Начальные данные с явными переводами
-            menu_data = [
-                # Кофе (реалистичные цены для Казахстана в тенге)
-                {
-                    'name': 'Эспрессо',
-                        'name_kk': 'Эспрессо',
-                        'name_ru': 'Эспрессо',
-                        'price': 850,
-                        'description': 'Классический крепкий кофе',
-                        'description_kk': 'Классикалық күшті кофе',
-                        'description_ru': 'Классический крепкий кофе',
-                        'category': 'coffee',
-                        'available': 1
-                },
-                {
-                    'name': 'Капучино',
-                        'name_kk': 'Капучино',
-                        'name_ru': 'Капучино',
-                        'price': 1200,
-                        'description': 'Кофе с молочной пенкой',
-                        'description_kk': 'Сүтті көбікпен кофе',
-                        'description_ru': 'Кофе с молочной пенкой',
-                        'category': 'coffee',
-                        'available': 1
-                },
-                {
-                    'name': 'Латте',
-                    'name_kk': 'Латте',
-                    'name_ru': 'Латте',
-                    'price': 1300,
-                    'description': 'Нежный кофе с молоком',
-                    'description_kk': 'Сүтпен жұмсақ кофе',
-                    'description_ru': 'Нежный кофе с молоком',
-                    'category': 'coffee',
-                    'available': 1
-                },
-                {
-                    'name': 'Американо',
-                    'name_kk': 'Американо',
-                    'name_ru': 'Американо',
-                    'price': 900,
-                    'description': 'Черный кофе по-американски',
-                    'description_kk': 'Америкалық стильдегі қара кофе',
-                    'description_ru': 'Черный кофе по-американски',
-                    'category': 'coffee',
-                    'available': 1
-                },
-                {
-                    'name': 'Мокка',
-                    'name_kk': 'Мокка',
-                    'name_ru': 'Мокка',
-                    'price': 1400,
-                    'description': 'Кофе с шоколадом',
-                    'description_kk': 'Шоколадпен кофе',
-                    'description_ru': 'Кофе с шоколадом',
-                    'category': 'coffee',
-                    'available': 1
-                },
-                {
-                    'name': 'Раф',
-                    'name_kk': 'Раф',
-                    'name_ru': 'Раф',
-                    'price': 1500,
-                    'description': 'Нежный сливочный кофе',
-                    'description_kk': 'Жұмсақ кремді кофе',
-                    'description_ru': 'Нежный сливочный кофе',
-                    'category': 'coffee',
-                    'available': 1
-                },
-                # Десерты (реалистичные цены для Казахстана в тенге)
-                {
-                    'name': 'Чизкейк Нью-Йорк',
-                    'name_kk': 'Чизкейк Нью-Йорк',
-                    'name_ru': 'Чизкейк Нью-Йорк',
-                    'price': 2200,
-                    'description': 'Классический чизкейк',
-                    'description_kk': 'Классикалық чизкейк',
-                    'description_ru': 'Классический чизкейк',
-                    'category': 'desserts',
-                    'available': 1
-                },
-                {
-                    'name': 'Тирамису',
-                    'name_kk': 'Тирамису',
-                    'name_ru': 'Тирамису',
-                    'price': 2400,
-                    'description': 'Итальянский десерт с кофе',
-                    'description_kk': 'Кофелі итальяндық десерт',
-                    'description_ru': 'Итальянский десерт с кофе',
-                    'category': 'desserts',
-                    'available': 1
-                },
-                {
-                    'name': 'Круассан',
-                    'name_kk': 'Круассан',
-                    'name_ru': 'Круассан',
-                    'price': 800,
-                    'description': 'Свежий французский круассан',
-                    'description_kk': 'Жаңа француз круассаны',
-                    'description_ru': 'Свежий французский круассан',
-                    'category': 'desserts',
-                    'available': 1
-                },
-                {
-                    'name': 'Макарун',
-                    'name_kk': 'Макарун',
-                    'name_ru': 'Макарун',
-                    'price': 600,
-                    'description': 'Нежное французское печенье (1 шт)',
-                    'description_kk': 'Жұмсақ француз печеньесі (1 дана)',
-                    'description_ru': 'Нежное французское печенье (1 шт)',
-                    'category': 'desserts',
-                    'available': 1
-                },
-                # Еда (реалистичные цены для Казахстана в тенге)
-                {
-                    'name': 'Сэндвич с лососем',
-                    'name_kk': 'Лососьмен сэндвич',
-                    'name_ru': 'Сэндвич с лососем',
-                    'price': 2800,
-                    'description': 'С лососем и сливочным сыром',
-                    'description_kk': 'Лосось және кремді ірімшікпен',
-                    'description_ru': 'С лососем и сливочным сыром',
-                    'category': 'food',
-                    'available': 1
-                },
-                {
-                    'name': 'Клаб-сэндвич',
-                    'name_kk': 'Клаб-сэндвич',
-                    'name_ru': 'Клаб-сэндвич',
-                    'price': 2400,
-                    'description': 'Курица, бекон, салат',
-                    'description_kk': 'Тауық еті, бекон, салат',
-                    'description_ru': 'Курица, бекон, салат',
-                    'category': 'food',
-                    'available': 1
-                },
-                {
-                    'name': 'Авокадо-тост',
-                    'name_kk': 'Авокадо-тост',
-                    'name_ru': 'Авокадо-тост',
-                    'price': 2000,
-                    'description': 'Тост с авокадо и яйцом',
-                    'description_kk': 'Авокадо және жұмыртқамен тост',
-                    'description_ru': 'Тост с авокадо и яйцом',
-                    'category': 'food',
-                    'available': 1
-                },
-                {
-                    'name': 'Сырная тарелка',
-                    'name_kk': 'Ірімшік табағы',
-                    'name_ru': 'Сырная тарелка',
-                    'price': 3500,
-                    'description': 'Ассорти сыров с орехами',
-                    'description_kk': 'Жиһаз ірімшіктері және жаңғақтар',
-                    'description_ru': 'Ассорти сыров с орехами',
-                    'category': 'food',
-                    'available': 1
-                },
-            ]
-        
-            for item in menu_data:
-                c.execute('''
-                    INSERT INTO menu_items (name, name_kk, name_ru, price, description, description_kk, description_ru, category, available) 
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ''', (
-                    item['name'],
-                    item['name_kk'],
-                    item['name_ru'],
-                    item['price'],
-                    item['description'],
-                    item['description_kk'],
-                    item['description_ru'],
-                    item['category'],
-                    item['available']
-                ))
-                LOGGER.info("  ✅ Добавлено: %s (kk: %s, ru: %s)", item['name'], item['name_kk'], item['name_ru'])
-            
-            conn.commit()
-            LOGGER.info("✅ Таблица menu_items заполнена начальными данными с переводами (всего %d позиций).", len(menu_data))
-        except Exception as e:
-            LOGGER.error("❌ Ошибка при заполнении начальных данных меню: %s", e)
-            import traceback
-            LOGGER.error(traceback.format_exc())
-            conn.rollback()
-    else:
-        # Обновляем цены и переводы для существующих позиций меню
-        try:
-            from app.utils.translations import MENU_TRANSLATIONS
-        except ImportError:
-            MENU_TRANSLATIONS = {}
-            LOGGER.warning("⚠️ Не удалось импортировать MENU_TRANSLATIONS")
-        
-        price_updates = [
-            ('Эспрессо', 850),
-            ('Капучино', 1200),
-            ('Латте', 1300),
-            ('Американо', 900),
-            ('Мокка', 1400),
-            ('Раф', 1500),
-            ('Чизкейк Нью-Йорк', 2200),
-            ('Тирамису', 2400),
-            ('Круассан', 800),
-            ('Макарун', 600),
-            ('Сэндвич с лососем', 2800),
-            ('Клаб-сэндвич', 2400),
-            ('Авокадо-тост', 2000),
-            ('Сырная тарелка', 3500),
-        ]
-        translations_updated = 0
-        try:
-            for name, price in price_updates:
-                # Обновляем цену
-                c.execute('''
-                    UPDATE menu_items 
-                    SET price = ? 
-                    WHERE name = ?
-                ''', (price, name))
-                
-                # Проверяем и обновляем переводы, если они не заполнены
-                c.execute('SELECT id, description FROM menu_items WHERE name = ?', (name,))
-                row = c.fetchone()
-                if row:
-                    item_id = row[0]
-                    description = row[1] if row[1] else ''
-                    
-                    # Проверяем текущие значения переводов
-                    c.execute('SELECT name_kk, name_ru, description_kk, description_ru FROM menu_items WHERE id = ?', (item_id,))
-                    trans_row = c.fetchone()
-                    needs_update = False
-                    
-                    if trans_row:
-                        name_kk_current = trans_row[0] if trans_row[0] else ''
-                        name_ru_current = trans_row[1] if trans_row[1] else ''
-                        desc_kk_current = trans_row[2] if trans_row[2] else ''
-                        desc_ru_current = trans_row[3] if trans_row[3] else ''
-                        
-                        if not name_kk_current or not name_ru_current or not desc_kk_current or not desc_ru_current:
-                            needs_update = True
-                    else:
-                        needs_update = True
-                    
-                    if needs_update:
-                        # Заполняем переводы
-                        if name in MENU_TRANSLATIONS:
-                            trans = MENU_TRANSLATIONS[name]
-                            name_kk = trans.get('kk', name)
-                            name_ru = trans.get('ru', name)
-                            desc_kk = trans.get('description_kk', description or '')
-                            desc_ru = trans.get('description_ru', description or '')
-                        else:
-                            # Если перевода нет, используем оригинальные значения
-                            name_kk = name
-                            name_ru = name
-                            desc_kk = description or ''
-                            desc_ru = description or ''
-                        
-                        c.execute('''
-                            UPDATE menu_items 
-                            SET name_kk = ?, name_ru = ?, description_kk = ?, description_ru = ?
-                            WHERE id = ?
-                        ''', (name_kk, name_ru, desc_kk, desc_ru))
-                        translations_updated += 1
-            
-            conn.commit()
-            LOGGER.info("✅ Цены в menu_items обновлены до актуальных цен для Казахстана.")
-            if translations_updated > 0:
-                LOGGER.info("✅ Переводы обновлены для %d позиций меню.", translations_updated)
-        except Exception as e:
-            LOGGER.error("❌ Ошибка при обновлении цен и переводов: %s", e)
-            import traceback
-            LOGGER.error(traceback.format_exc())
-            conn.rollback()
-        
-    # Создаем админа, если его нет
-    c.execute("SELECT id FROM users WHERE username = 'Akira'")
-    if c.fetchone() is None:
-        c.execute('''
-            INSERT INTO users (username, email, password) 
-            VALUES (?, ?, ?)
-        ''', ('Akira', 'admin@akira.com', hash_password('Admin@2024'))) # Пароль: Admin@2024
-        LOGGER.info("👤 Создан администратор Akira.")
-    
-    conn.commit()
-    conn.close()
-    LOGGER.info("✅ База данных инициализирована и нормализована. Расположение: %s", DB_PATH)
+        cursor = connection.cursor()
+        cursor.execute(SCHEMA_SQL)
+        _seed_reference_data(cursor)
+        _seed_tables(cursor)
+        _seed_menu(cursor)
+        cursor.execute(
+            '''INSERT INTO users (username, email, password) VALUES (%s, %s, %s)
+               ON CONFLICT (username) DO NOTHING RETURNING id''',
+            ('Akira', 'admin@akiracoffee.local', hash_password(os.getenv('ADMIN_PASSWORD', 'ChangeMe123!'))),
+        )
+        admin = cursor.fetchone()
+        if admin:
+            cursor.execute("SELECT id FROM roles WHERE code = 'ADMIN'")
+            cursor.execute(
+                'INSERT INTO user_roles (user_id, role_id) VALUES (%s, (SELECT id FROM roles WHERE code = %s)) ON CONFLICT DO NOTHING',
+                (admin['id'], 'ADMIN'),
+            )
+        connection.commit()
+        LOGGER.info('PostgreSQL 3NF schema initialized')
+    except Exception:
+        connection.rollback()
+        LOGGER.exception('Database initialization failed')
+        raise
+    finally:
+        connection.close()

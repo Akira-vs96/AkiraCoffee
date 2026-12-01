@@ -13,9 +13,6 @@ COPY . .
 COPY entrypoint.sh /app/entrypoint.sh
 RUN chmod +x /app/entrypoint.sh
 
-# Создаем директорию для базы данных
-RUN mkdir -p /app/data
-
 # Открываем порт
 EXPOSE 5000
 

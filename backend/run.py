@@ -1,58 +1,16 @@
 from app import create_app
-import sqlite3
-import os
 import traceback
 
 def debug_database():
-    """Проверка состояния базы данных"""
-    print("🔍 Проверка базы данных...")
-    
-    # Определяем путь к базе данных
-    from app.utils.database import DB_PATH
-    
-    # Проверяем существует ли файл базы данных
-    if not os.path.exists(DB_PATH):
-        print(f"❌ Файл {DB_PATH} не существует - будет создан автоматически")
-        return
-    
-    conn = sqlite3.connect(DB_PATH)
-    c = conn.cursor()
-    
+    """Проверяет подключение к PostgreSQL и базовые таблицы."""
+    from app.utils.database import get_db_connection
+    conn = get_db_connection()
     try:
-        # Проверяем таблицы
-        c.execute("SELECT name FROM sqlite_master WHERE type='table'")
-        tables = c.fetchall()
-        print("📊 Таблицы в базе:", [table[0] for table in tables])
-        
-        # Проверяем пользователей
-        c.execute("SELECT id, username FROM users")
-        users = c.fetchall()
-        print("👥 Пользователи в базе:", users)
-        
-        # Проверяем заказы (если таблица существует)
-        if 'food_orders' in [table[0] for table in tables]:
-            c.execute("SELECT * FROM food_orders")
-            orders = c.fetchall()
-            print("🛒 Заказы в базе:", len(orders))
-        else:
-            print("❌ Таблица food_orders не существует")
-            
-        # Проверяем бронирования (если таблица существует)
-        if 'table_bookings' in [table[0] for table in tables]:
-            c.execute("SELECT * FROM table_bookings")
-            bookings = c.fetchall()
-            print("🪑 Бронирования в базе:", len(bookings))
-        else:
-            print("❌ Таблица table_bookings не существует")
-            
-        # Проверяем комментарии (если таблица существует)
-        if 'comments' in [table[0] for table in tables]:
-            c.execute("SELECT * FROM comments")
-            comments = c.fetchall()
-            print("💬 Комментарии в базе:", len(comments))
-        else:
-            print("❌ Таблица comments не существует")
-            
+        cursor = conn.cursor()
+        cursor.execute('SELECT COUNT(*) AS count FROM users')
+        print(f"👥 Пользователей в PostgreSQL: {cursor.fetchone()['count']}")
+        cursor.execute('SELECT COUNT(*) AS count FROM menu_items')
+        print(f"☕ Позиций меню: {cursor.fetchone()['count']}")
     except Exception as e:
         print(f"❌ Ошибка при проверке базы: {e}")
     finally:

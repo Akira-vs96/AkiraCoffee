@@ -1,17 +1,7 @@
-# Минимальный контейнер для хранения SQLite базы данных
-FROM alpine:latest
+# PostgreSQL 16 database image for Akira Coffee
+FROM postgres:16-alpine
 
-# Создаем директорию для базы данных
-RUN mkdir -p /data
+ENV POSTGRES_DB=akira_coffee \
+    POSTGRES_USER=akira
 
-# Устанавливаем права доступа
-RUN chmod 777 /data
-
-# Контейнер просто держит volume с данными
-# SQLite не требует отдельного сервера, поэтому контейнер просто хранит файлы
-VOLUME ["/data"]
-
-# Запускаем простой процесс, чтобы контейнер не завершался
-CMD ["tail", "-f", "/dev/null"]
-
-
+EXPOSE 5432

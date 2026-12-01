@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useState, useCallback } from 'react'
+import { createContext, useContext, useMemo, useState, useCallback, useEffect } from 'react'
 import { showToast } from '../utils/toast'
 import { useAuth } from './AuthContext'
 import { useLanguage } from './LanguageContext'
@@ -6,12 +6,24 @@ import { translations } from '../constants/translations'
 import { createOrder } from '../api/orders'
 
 const CartContext = createContext(undefined)
+const CART_STORAGE_KEY = 'akira_coffee_cart'
 
 export function CartProvider({ children }) {
-  const [items, setItems] = useState([])
+  const [items, setItems] = useState(() => {
+    try {
+      const saved = localStorage.getItem(CART_STORAGE_KEY)
+      return saved ? JSON.parse(saved) : []
+    } catch {
+      return []
+    }
+  })
   const { isLoggedIn, openAuthModal } = useAuth()
   const { language } = useLanguage()
   const t = translations[language] || translations['kk']
+
+  useEffect(() => {
+    localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(items))
+  }, [items])
 
   const addToCart = useCallback(
     (menuItem, quantity = 1) => {

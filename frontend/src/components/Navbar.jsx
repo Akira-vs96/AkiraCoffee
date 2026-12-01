@@ -33,12 +33,15 @@ import {
   EventSeat as EventSeatIcon,
   ShoppingCart as ShoppingCartIcon,
   Language as LanguageIcon,
+  Notifications as NotificationsIcon,
+  LocalCafe as LocalCafeIcon,
 } from '@mui/icons-material'
 import { useAuth } from '../context/AuthContext'
 import { useCart } from '../context/CartContext'
 import { useLanguage } from '../context/LanguageContext'
 import { translations } from '../constants/translations'
 import CartModal from './CartModal'
+import { fetchNotifications } from '../api/notifications'
 
 function HideOnScroll({ children }) {
   const trigger = useScrollTrigger()
@@ -49,6 +52,7 @@ export default function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [anchorEl, setAnchorEl] = useState(null)
   const [isCartOpen, setIsCartOpen] = useState(false)
+  const [unreadNotifications, setUnreadNotifications] = useState(0)
   const navigate = useNavigate()
   const location = useLocation()
   const { isLoggedIn, user, logout, openAuthModal } = useAuth()
@@ -56,6 +60,28 @@ export default function Navbar() {
   const { language, toggleLanguage } = useLanguage()
   const t = translations[language] || translations['kk'] // Fallback на казахский
   const profileMenuOpen = Boolean(anchorEl)
+
+  useEffect(() => {
+    if (!isLoggedIn) {
+      setUnreadNotifications(0)
+      return undefined
+    }
+    let active = true
+    const loadNotifications = async () => {
+      try {
+        const data = await fetchNotifications()
+        if (active) setUnreadNotifications(data?.unread || 0)
+      } catch {
+        // Ошибка уже обработана API-слоем.
+      }
+    }
+    void loadNotifications()
+    const timer = window.setInterval(loadNotifications, 60000)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+    }
+  }, [isLoggedIn])
 
   const links = [
     { name: t.home, to: '/' },
@@ -233,37 +259,66 @@ export default function Navbar() {
       <HideOnScroll>
         <AppBar
           position="fixed"
+          elevation={0}
           sx={{
-            backgroundColor: 'rgba(255, 255, 255, 0.9)',
-            backdropFilter: 'blur(10px)',
-            boxShadow: '0 4px 16px rgba(0,0,0,0.1)',
+            backgroundColor: 'rgba(250, 246, 240, 0.88)',
+            backdropFilter: 'blur(16px)',
+            borderBottom: '1px solid rgba(140, 74, 39, 0.12)',
+            boxShadow: '0 4px 24px rgba(31, 22, 17, 0.05)',
             color: 'text.primary',
           }}
         >
-          <Toolbar sx={{ justifyContent: 'space-between', px: { xs: 1, sm: 2, md: 3, lg: 4 }, minHeight: { xs: 56, sm: 64 } }}>
+          <Toolbar
+            sx={{
+              justifyContent: 'space-between',
+              px: { xs: 1.5, sm: 3, md: 4, lg: 5 },
+              minHeight: { xs: 62, sm: 72 },
+              maxWidth: 1440,
+              width: '100%',
+              mx: 'auto',
+            }}
+          >
             <Box
               component="button"
               onClick={() => navigate('/')}
               sx={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: 1,
+                gap: 1.25,
                 border: 'none',
                 background: 'none',
                 cursor: 'pointer',
                 textDecoration: 'none',
+                p: 0,
+                transition: 'opacity 0.2s ease',
                 '&:hover': {
-                  opacity: 0.8,
+                  opacity: 0.88,
                 },
               }}
             >
+              <Box
+                sx={{
+                  width: { xs: 34, sm: 38 },
+                  height: { xs: 34, sm: 38 },
+                  borderRadius: '11px',
+                  background: 'linear-gradient(135deg, #8C4A27 0%, #D49A6A 100%)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: '#FFFDF9',
+                  boxShadow: '0 4px 12px rgba(140, 74, 39, 0.28)',
+                }}
+              >
+                <LocalCafeIcon sx={{ fontSize: { xs: 18, sm: 20 } }} />
+              </Box>
               <Typography
                 variant="h5"
                 sx={{
                   fontWeight: 700,
-                  fontFamily: 'inherit',
+                  fontFamily: '"Playfair Display", Georgia, serif',
                   color: 'text.primary',
-                  fontSize: { xs: '1.1rem', sm: '1.25rem', md: '1.5rem' },
+                  fontSize: { xs: '1.15rem', sm: '1.35rem', md: '1.45rem' },
+                  letterSpacing: '-0.01em',
                 }}
               >
                 Akira Coffee
@@ -271,73 +326,101 @@ export default function Navbar() {
             </Box>
 
             {/* Desktop Navigation */}
-            <Box sx={{ display: { xs: 'none', lg: 'flex' }, gap: 1 }}>
-              {links.map((link) => (
-                <Button
-                  key={link.to}
-                  onClick={() => navigate(link.to)}
-                  sx={{
-                    color: location.pathname === link.to ? 'primary.main' : 'text.secondary',
-                    fontWeight: location.pathname === link.to ? 600 : 400,
-                    textTransform: 'none',
-                    position: 'relative',
-                    '&::after': {
-                      content: '""',
-                      position: 'absolute',
-                      bottom: 0,
-                      left: '50%',
-                      transform: location.pathname === link.to ? 'translateX(-50%)' : 'translateX(-50%) scaleX(0)',
-                      width: '80%',
-                      height: 2,
-                      backgroundColor: 'primary.main',
-                      transition: 'transform 0.3s ease',
-                    },
-                    '&:hover': {
-                      color: 'primary.main',
-                      '&::after': {
-                        transform: 'translateX(-50%) scaleX(1)',
+            <Box
+              sx={{
+                display: { xs: 'none', lg: 'flex' },
+                gap: 0.75,
+                p: 0.5,
+                borderRadius: 999,
+                bgcolor: 'rgba(140, 74, 39, 0.05)',
+                border: '1px solid rgba(140, 74, 39, 0.08)',
+              }}
+            >
+              {links.map((link) => {
+                const isActive = location.pathname === link.to
+                return (
+                  <Button
+                    key={link.to}
+                    onClick={() => navigate(link.to)}
+                    sx={{
+                      color: isActive ? 'primary.main' : 'text.secondary',
+                      fontWeight: isActive ? 700 : 500,
+                      fontSize: '0.9rem',
+                      px: 2.25,
+                      py: 0.85,
+                      borderRadius: 999,
+                      bgcolor: isActive ? '#FFFFFF' : 'transparent',
+                      boxShadow: isActive ? '0 2px 10px rgba(31, 22, 17, 0.08)' : 'none',
+                      '&:hover': {
+                        color: 'primary.main',
+                        bgcolor: isActive ? '#FFFFFF' : 'rgba(140, 74, 39, 0.08)',
+                        boxShadow: isActive ? '0 2px 10px rgba(31, 22, 17, 0.08)' : 'none',
                       },
-                    },
-                  }}
-                >
-                  {link.name}
-                </Button>
-              ))}
+                    }}
+                  >
+                    {link.name}
+                  </Button>
+                )
+              })}
             </Box>
 
             {/* Actions */}
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 0.5, sm: 1 } }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 0.75, sm: 1.25 } }}>
               <Tooltip title={language === 'kk' ? 'Орыс тіліне ауысу' : 'Қазақ тіліне ауысу'} arrow>
-                <IconButton
+                <Button
                   onClick={toggleLanguage}
                   size="small"
+                  variant="outlined"
+                  startIcon={<LanguageIcon sx={{ fontSize: 16 }} />}
                   sx={{
-                    color: 'text.secondary',
-                    display: { xs: 'none', sm: 'flex' },
+                    display: { xs: 'none', sm: 'inline-flex' },
+                    minWidth: 'auto',
+                    px: 1.5,
+                    py: 0.5,
+                    fontSize: '0.78rem',
+                    fontWeight: 700,
+                    color: 'text.primary',
+                    borderColor: 'rgba(140, 74, 39, 0.22)',
+                    bgcolor: 'rgba(255, 255, 255, 0.7)',
                     '&:hover': {
-                      color: 'primary.main',
-                      backgroundColor: 'primary.light',
+                      borderColor: 'primary.main',
+                      bgcolor: 'rgba(140, 74, 39, 0.06)',
+                      boxShadow: 'none',
                     },
                   }}
                 >
-                  <LanguageIcon fontSize="small" />
+                  {language === 'kk' ? 'KZ' : 'RU'}
+                </Button>
+              </Tooltip>
+              <Tooltip title={t.cart || 'Корзина'} arrow>
+                <IconButton
+                  onClick={() => setIsCartOpen(true)}
+                  size="medium"
+                  sx={{
+                    color: 'text.primary',
+                    bgcolor: 'rgba(255, 255, 255, 0.75)',
+                    border: '1px solid rgba(140, 74, 39, 0.16)',
+                    '&:hover': {
+                      color: 'primary.main',
+                      bgcolor: '#FFFFFF',
+                      borderColor: 'primary.main',
+                    },
+                  }}
+                >
+                  <Badge badgeContent={cartCount} color="primary">
+                    <ShoppingBagIcon fontSize="small" />
+                  </Badge>
                 </IconButton>
               </Tooltip>
-              <IconButton
-                onClick={() => setIsCartOpen(true)}
-                size="small"
-                sx={{
-                  color: 'text.secondary',
-                  '&:hover': {
-                    color: 'primary.main',
-                    backgroundColor: 'primary.light',
-                  },
-                }}
-              >
-                <Badge badgeContent={cartCount} color="primary">
-                  <ShoppingBagIcon fontSize="small" />
-                </Badge>
-              </IconButton>
+              {isLoggedIn && (
+                <Tooltip title={t.notifications || 'Уведомления'}>
+                  <IconButton onClick={() => navigate('/my-orders')} size="small" sx={{ color: 'text.secondary' }}>
+                    <Badge badgeContent={unreadNotifications} color="error">
+                      <NotificationsIcon fontSize="small" />
+                    </Badge>
+                  </IconButton>
+                </Tooltip>
+              )}
 
               {isLoggedIn ? (
                 <>

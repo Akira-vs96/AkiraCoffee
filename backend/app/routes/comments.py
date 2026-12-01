@@ -62,7 +62,7 @@ def add_comment():
 def get_admin_comments():
     lang = get_language_from_request(request)
     # Проверяем, что пользователь - админ
-    if 'user_id' not in session or session.get('username') != 'Akira':
+    if 'user_id' not in session or session.get('role') != 'ADMIN':
         return jsonify({'success': False, 'message': get_message('access_denied', lang)}), 403
     
     try:
@@ -86,7 +86,7 @@ def get_admin_comments():
 @comments_bp.route('/admin/comments/<int:comment_id>/approve', methods=['POST'])
 def approve_comment(comment_id):
     lang = get_language_from_request(request)
-    if 'user_id' not in session or session.get('username') != 'Akira':
+    if 'user_id' not in session or session.get('role') != 'ADMIN':
         return jsonify({'success': False, 'message': get_message('access_denied', lang)}), 403
     
     # Одобрение комментария через сервис
@@ -99,7 +99,7 @@ def approve_comment(comment_id):
 @comments_bp.route('/admin/comments/<int:comment_id>/reject', methods=['POST'])
 def reject_comment(comment_id):
     lang = get_language_from_request(request)
-    if 'user_id' not in session or session.get('username') != 'Akira':
+    if 'user_id' not in session or session.get('role') != 'ADMIN':
         return jsonify({'success': False, 'message': get_message('access_denied', lang)}), 403
     
     # Отклонение комментария через сервис

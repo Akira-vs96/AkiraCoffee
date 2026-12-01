@@ -251,6 +251,10 @@ class OrderService:
                    error_message - сообщение об ошибке или None
         """
         return Order.create_table_booking(user_id, date, time_str, guests, table_type, duration_hours)
+
+    @staticmethod
+    def get_occupied_table_types(date, time_str, duration_hours=4.5):
+        return Order.get_occupied_table_types(date, time_str, duration_hours)
     
     @staticmethod
     def get_user_orders(user_id):

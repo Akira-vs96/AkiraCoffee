@@ -1,16 +1,15 @@
-@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 /* Стили для кастомных toast уведомлений (react-hot-toast) */
 .react-hot-toast {
-  border-radius: 12px !important;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12) !important;
-  padding: 16px !important;
+  border-radius: 16px !important;
+  box-shadow: 0 12px 32px rgba(31, 22, 17, 0.14) !important;
+  padding: 14px 16px !important;
   max-width: 400px !important;
-  font-family: 'Poppins', sans-serif !important;
+  font-family: 'Plus Jakarta Sans', sans-serif !important;
+  border: 1px solid rgba(140, 74, 39, 0.12) !important;
 }
 
 /* Кнопка закрытия в toast - react-hot-toast автоматически добавляет кнопку */

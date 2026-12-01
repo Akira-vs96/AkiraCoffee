@@ -97,19 +97,52 @@ export default function CommentsPage() {
     }
   }
 
+  const averageRating =
+    comments.length > 0
+      ? (comments.reduce((acc, c) => acc + (Number(c.rating) || 0), 0) / comments.length).toFixed(1)
+      : null
+
   return (
-    <Container maxWidth={false} sx={{ pt: { xs: 10, sm: 12 }, pb: 4, px: { xs: 3, sm: 4, md: 6 } }}>
-      <Box sx={{ textAlign: 'center', mb: { xs: 4, sm: 6 } }}>
+    <Container maxWidth="lg" sx={{ pt: { xs: 11, sm: 13 }, pb: 8 }}>
+      <Box sx={{ textAlign: 'center', mb: { xs: 4, sm: 5 } }}>
         <Fade in={true} timeout={600}>
-          <Typography variant="h3" component="h1" sx={{ mb: 2, fontWeight: 700, fontSize: { xs: '1.75rem', sm: '2.25rem', md: '3rem' } }}>
+          <Typography variant="h2" component="h1" sx={{ mb: 1.5, fontSize: { xs: '2rem', sm: '2.75rem' } }}>
             {t.guestReviews}
           </Typography>
         </Fade>
         <Fade in={true} timeout={800}>
-          <Typography variant="body1" color="text.secondary" sx={{ maxWidth: 800, mx: 'auto', px: { xs: 2, sm: 0 }, fontSize: { xs: '0.875rem', sm: '1rem' } }}>
-          {t.guestReviewsDesc}
+          <Typography variant="body1" color="text.secondary" sx={{ maxWidth: 680, mx: 'auto' }}>
+            {t.guestReviewsDesc}
           </Typography>
         </Fade>
+
+        {averageRating && (
+          <Fade in={true} timeout={900}>
+            <Paper
+              elevation={0}
+              sx={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 2,
+                mt: 3,
+                px: 3,
+                py: 1.5,
+                borderRadius: 999,
+                bgcolor: '#FFFFFF',
+                border: '1px solid rgba(140, 74, 39, 0.16)',
+                boxShadow: '0 8px 24px rgba(31, 22, 17, 0.06)',
+              }}
+            >
+              <Typography variant="h4" sx={{ fontWeight: 700, color: 'primary.main', lineHeight: 1 }}>
+                {averageRating}
+              </Typography>
+              <Rating value={Number(averageRating)} precision={0.1} readOnly size="small" />
+              <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 600 }}>
+                ({comments.length})
+              </Typography>
+            </Paper>
+          </Fade>
+        )}
       </Box>
 
       {isLoggedIn ? (

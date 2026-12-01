@@ -70,6 +70,7 @@ def login():
         
         session['user_id'] = user_data['id']
         session['username'] = user_data['username']
+        session['role'] = session_data.get('role', 'USER')
         session['token'] = session_data['token']
         
         logger.info("Успешный вход пользователя '%s' (ID: %s)", user_data['username'], user_data['id'])
@@ -100,7 +101,7 @@ def get_user():
             })
         # Если не удалось получить из БД, используем данные сессии
         user_data = {'id': session['user_id'], 'username': session.get('username')}
-        user_data['role'] = AuthService.get_user_role(user_data['username'])
+        user_data['role'] = session.get('role', AuthService.get_user_role(user_data['username']))
         return jsonify({
             'success': True,
             'user': user_data

@@ -21,4 +21,15 @@ export async function getActiveBooking() {
   return extractData(api.get('/active-booking'), 'Не удалось загрузить активное бронирование')
 }
 
+export async function fetchTableAvailability(date, time) {
+  return extractData(
+    api.get('/table/availability', { params: { date, time } }),
+    'Не удалось загрузить схему зала'
+  )
+}
+
+export async function fetchTableLayout() {
+  return extractData(api.get('/table/layout'), 'Не удалось загрузить схему зала')
+}
+
 

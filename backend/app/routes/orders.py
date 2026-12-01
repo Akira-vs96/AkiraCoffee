@@ -125,6 +125,43 @@ def book_table():
     error_msg = error_message if error_message else get_message('booking_error', lang)
     return jsonify({'success': False, 'message': error_msg}), 409
 
+@orders_bp.route('/table/availability', methods=['GET'])
+def table_availability():
+    """Возвращает занятые столики для выбранной даты и времени."""
+    date = request.args.get('date')
+    time_str = request.args.get('time')
+    if not date or not time_str:
+        return jsonify({'success': True, 'occupied_table_types': []})
+    try:
+        occupied = OrderService.get_occupied_table_types(date, time_str)
+        # Старые брони создавались без конкретного номера стола. В таком случае
+        # показываем все столы занятыми, чтобы не обещать место, которого мы
+        # достоверно не можем выбрать.
+        if 'standard' in occupied:
+            occupied = [f'table-{number}' for number in range(1, 11)]
+        return jsonify({'success': True, 'occupied_table_types': occupied})
+    except ValueError:
+        return jsonify({'success': False, 'message': 'Некорректные дата или время'}), 400
+
+@orders_bp.route('/table/layout', methods=['GET'])
+def table_layout():
+    """Возвращает расположение столов из нормализованной схемы БД."""
+    from app.utils.database import get_db_connection
+    connection = get_db_connection()
+    try:
+        cursor = connection.cursor()
+        cursor.execute('''SELECT rt.code, rt.seats, rt.position_x, rt.position_y, rt.shape,
+                                 tz.code AS zone
+                          FROM restaurant_tables rt JOIN table_zones tz ON tz.id = rt.zone_id
+                          WHERE rt.active = TRUE ORDER BY rt.id''')
+        tables = [
+            {**dict(row), 'position_x': float(row['position_x']), 'position_y': float(row['position_y'])}
+            for row in cursor.fetchall()
+        ]
+        return jsonify({'success': True, 'tables': tables})
+    finally:
+        connection.close()
+
 @orders_bp.route('/active-booking', methods=['GET'])
 def get_active_booking():
     """Получает активное (будущее или текущее) бронирование пользователя."""
@@ -210,7 +247,7 @@ def cancel_booking(booking_id):
 def get_admin_orders():
     """Получает все заказы для админ-панели."""
     lang = get_language_from_request(request)
-    if 'user_id' not in session or session.get('username') != 'Akira':
+    if 'user_id' not in session or session.get('role') != 'ADMIN':
         return jsonify({'success': False, 'message': get_message('access_denied', lang)}), 403
         
     try:
@@ -236,7 +273,7 @@ def get_admin_orders():
 def update_order_status(order_id):
     """Обновляет статус заказа вручную."""
     lang = get_language_from_request(request)
-    if 'user_id' not in session or session.get('username') != 'Akira':
+    if 'user_id' not in session or session.get('role') != 'ADMIN':
         return jsonify({'success': False, 'message': get_message('access_denied', lang)}), 403
     
     data = request.get_json(silent=True) or {}
@@ -255,7 +292,7 @@ def update_order_status(order_id):
 def get_admin_bookings():
     """Получает все бронирования для админ-панели."""
     lang = get_language_from_request(request)
-    if 'user_id' not in session or session.get('username') != 'Akira':
+    if 'user_id' not in session or session.get('role') != 'ADMIN':
         return jsonify({'success': False, 'message': get_message('access_denied', lang)}), 403
         
     try:
@@ -274,7 +311,7 @@ def get_admin_bookings():
 def get_admin_stats():
     """Получает статистику для админ-панели."""
     lang = get_language_from_request(request)
-    if 'user_id' not in session or session.get('username') != 'Akira':
+    if 'user_id' not in session or session.get('role') != 'ADMIN':
         return jsonify({'success': False, 'message': get_message('access_denied', lang)}), 403
         
     try:
@@ -290,11 +327,38 @@ def get_admin_stats():
         lang = get_language_from_request(request)
         return jsonify({'success': False, 'message': get_message('stats_error', lang)}), 500
 
+@orders_bp.route('/admin/analytics', methods=['GET'])
+def get_admin_analytics():
+    """Расширенная аналитика для будущего dashboard."""
+    lang = get_language_from_request(request)
+    if 'user_id' not in session or session.get('role') != 'ADMIN':
+        return jsonify({'success': False, 'message': get_message('access_denied', lang)}), 403
+    from app.utils.database import get_db_connection
+    connection = get_db_connection()
+    try:
+        cursor = connection.cursor()
+        cursor.execute("SELECT COUNT(*) AS count, COALESCE(SUM(total_amount), 0) AS revenue, COALESCE(AVG(total_amount), 0) AS average_order FROM orders WHERE status_code <> 'cancelled'")
+        orders = dict(cursor.fetchone())
+        cursor.execute("SELECT status_code, COUNT(*) AS count FROM orders GROUP BY status_code ORDER BY status_code")
+        order_statuses = [dict(row) for row in cursor.fetchall()]
+        cursor.execute("SELECT EXTRACT(HOUR FROM starts_at)::int AS hour, COUNT(*) AS count FROM bookings WHERE status_code = 'confirmed' GROUP BY hour ORDER BY hour")
+        bookings_by_hour = [dict(row) for row in cursor.fetchall()]
+        cursor.execute("SELECT mc.code AS category, COUNT(*) AS count FROM order_items oi JOIN menu_items mi ON mi.id = oi.menu_item_id JOIN menu_categories mc ON mc.id = mi.category_id GROUP BY mc.code ORDER BY count DESC")
+        categories = [dict(row) for row in cursor.fetchall()]
+        return jsonify({'success': True, 'analytics': {
+            'orders': {**orders, 'revenue': float(orders['revenue']), 'average_order': float(orders['average_order'])},
+            'order_statuses': order_statuses,
+            'bookings_by_hour': bookings_by_hour,
+            'categories': categories,
+        }})
+    finally:
+        connection.close()
+
 @orders_bp.route('/admin/menu', methods=['POST'])
 def create_menu_item():
     """Создает новую позицию меню."""
     lang = get_language_from_request(request)
-    if 'user_id' not in session or session.get('username') != 'Akira':
+    if 'user_id' not in session or session.get('role') != 'ADMIN':
         return jsonify({'success': False, 'message': get_message('access_denied', lang)}), 403
     
     data = request.get_json(silent=True) or {}
@@ -325,7 +389,7 @@ def create_menu_item():
 def update_menu_item(item_id):
     """Обновляет позицию меню."""
     lang = get_language_from_request(request)
-    if 'user_id' not in session or session.get('username') != 'Akira':
+    if 'user_id' not in session or session.get('role') != 'ADMIN':
         return jsonify({'success': False, 'message': get_message('access_denied', lang)}), 403
     
     data = request.get_json(silent=True) or {}
@@ -352,7 +416,7 @@ def update_menu_item(item_id):
 def delete_menu_item(item_id):
     """Удаляет позицию меню."""
     lang = get_language_from_request(request)
-    if 'user_id' not in session or session.get('username') != 'Akira':
+    if 'user_id' not in session or session.get('role') != 'ADMIN':
         return jsonify({'success': False, 'message': get_message('access_denied', lang)}), 403
     
     # Удаление позиции меню через сервис
