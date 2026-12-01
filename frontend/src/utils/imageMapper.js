@@ -1,20 +1,20 @@
 // Функция для автоматического определения изображения по названию блюда
 
 // Импортируем все изображения
-import americanoImage from '../image/Американо.png'
-import espressoImage from '../image/Эспрессо.png'
-import cappuccinoImage from '../image/Капучино.png'
-import latteImage from '../image/Латте.png'
-import mochaImage from '../image/Мокка.png'
+import americanoImage from '../image/Американо.jpg'
+import espressoImage from '../image/Эспрессо.jpg'
+import cappuccinoImage from '../image/Капучино.jpg'
+import latteImage from '../image/Латте.jpg'
+import mochaImage from '../image/Мокка.jpg'
 import rafImage from '../image/Раф.png'
-import tiramisuImage from '../image/Тирамису.png'
-import cheesecakeImage from '../image/Чизкейк Нью-Йорк.png'
-import macaronImage from '../image/Макарун.png'
-import avocadoToastImage from '../image/Авокадо-тост.png'
-import croissantImage from '../image/Круассан.png'
-import salmonSandwichImage from '../image/Сэндвич с лососем.png'
-import clubSandwichImage from '../image/Клаб-сэндвич.png'
-import cheesePlateImage from '../image/Сырная тарелка.png'
+import tiramisuImage from '../image/Тирамису.jpg'
+import cheesecakeImage from '../image/Чизкейк Нью-Йорк.jpg'
+import macaronImage from '../image/Макарун.jpg'
+import avocadoToastImage from '../image/Авокадо-тост.jpg'
+import croissantImage from '../image/Круассан.jpg'
+import salmonSandwichImage from '../image/Сэндвич с лососем.jpg'
+import clubSandwichImage from '../image/Клаб-сэндвич.jpg'
+import cheesePlateImage from '../image/Сырная тарелка.jpg'
 
 // Маппинг названий блюд на импортированные изображения
 const imageMap = {
