@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   Card,
   CardContent,
-  CardMedia,
   Button,
   Chip,
   TextField,
@@ -26,9 +25,6 @@ import {
 } from '@mui/material'
 import {
   Search as SearchIcon,
-  ShoppingCart as ShoppingCartIcon,
-  Add as AddIcon,
-  Remove as RemoveIcon,
   Close as CloseIcon,
   Favorite as FavoriteIcon,
   FavoriteBorder as FavoriteBorderIcon,
@@ -38,15 +34,7 @@ import { fetchMenu } from '../api/menu'
 import { useCart } from '../context/CartContext'
 import { useLanguage } from '../context/LanguageContext'
 import { translations } from '../constants/translations'
-import { getItemImage } from '../utils/imageMapper'
-
-const formatPrice = (price) => {
-  const numeric = Number(price)
-  if (!Number.isFinite(numeric)) return price
-  return Number.isInteger(numeric)
-    ? numeric.toLocaleString('ru-RU')
-    : numeric.toLocaleString('ru-RU', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
-}
+import MenuItemCard from '../components/MenuItemCard'
 
 export default function MenuPage() {
   const theme = useTheme()
@@ -177,169 +165,25 @@ export default function MenuPage() {
     food: t.food,
   }
 
-  const renderCartControl = (item) => {
-    const qty = cartQtyMap[item.id] || 0
-    if (qty > 0) {
-      return (
-        <Box
-          sx={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            borderRadius: 999,
-            border: '1.5px solid',
-            borderColor: 'primary.main',
-            bgcolor: 'rgba(140, 74, 39, 0.06)',
-            px: 0.75,
-            py: 0.35,
-          }}
-        >
-          <IconButton
-            size="small"
-            color="primary"
-            onClick={() => updateQuantity(item.id, qty - 1)}
-            aria-label="Уменьшить количество"
-          >
-            <RemoveIcon fontSize="small" />
-          </IconButton>
-          <Typography variant="body2" sx={{ fontWeight: 700, color: 'primary.main', px: 1 }}>
-            {qty} {isKk ? 'дана' : 'в корзине'}
-          </Typography>
-          <IconButton
-            size="small"
-            color="primary"
-            onClick={() => updateQuantity(item.id, qty + 1)}
-            aria-label="Увеличить количество"
-          >
-            <AddIcon fontSize="small" />
-          </IconButton>
-        </Box>
-      )
-    }
-
-    return (
-      <Button
-        fullWidth
-        variant="contained"
-        color="primary"
-        size={isMobile ? 'small' : 'medium'}
-        startIcon={<ShoppingCartIcon fontSize="small" />}
-        onClick={() => addToCart(item)}
-      >
-        {t.addToCart}
-      </Button>
-    )
-  }
-
-  const renderMenuCard = (item, keyPrefix = 'item') => {
-    const isFav = favorites.includes(item.id)
-    const catLabel = categoryLabels[item.category] || item.category || t.other
-    return (
-      <Card
-        sx={{
-          height: '100%',
-          display: 'flex',
-          flexDirection: 'column',
-          overflow: 'hidden',
-          '&:hover': {
-            transform: { xs: 'none', sm: 'translateY(-5px)' },
-            '& .card-image': {
-              transform: 'scale(1.05)',
-            },
-          },
-        }}
-      >
-        <Box sx={{ position: 'relative', height: { xs: 210, sm: 245 }, overflow: 'hidden', bgcolor: '#F2EAE0' }}>
-          <CardMedia
-            component="img"
-            image={getItemImage(item.originalName || item.name, item.category)}
-            alt={item.name}
-            className="card-image"
-            sx={{
-              width: '100%',
-              height: '100%',
-              objectFit: 'cover',
-              transition: 'transform 0.5s cubic-bezier(0.22, 1, 0.36, 1)',
-            }}
-          />
-          <Chip
-            label={catLabel}
-            size="small"
-            sx={{
-              position: 'absolute',
-              top: 14,
-              left: 14,
-              bgcolor: 'rgba(31, 22, 17, 0.78)',
-              color: '#FFFDF9',
-              backdropFilter: 'blur(8px)',
-              fontSize: '0.72rem',
-            }}
-          />
-          <Chip
-            label={`${formatPrice(item.price)} ${t.tenge}`}
-            size="small"
-            sx={{
-              position: 'absolute',
-              top: 14,
-              right: 14,
-              bgcolor: 'rgba(255, 253, 249, 0.95)',
-              color: 'primary.main',
-              fontWeight: 700,
-              fontSize: '0.8rem',
-              boxShadow: '0 4px 12px rgba(31, 22, 17, 0.14)',
-            }}
-          />
-          <Tooltip title={isFav ? t.removeFavorite : t.addFavorite}>
-            <IconButton
-              aria-label={isFav ? t.removeFavorite : t.addFavorite}
-              onClick={() => toggleFavorite(item.id)}
-              size="small"
-              sx={{
-                position: 'absolute',
-                right: 12,
-                bottom: 12,
-                bgcolor: 'rgba(255, 253, 249, 0.92)',
-                backdropFilter: 'blur(8px)',
-                color: isFav ? 'error.main' : 'text.secondary',
-                boxShadow: '0 4px 12px rgba(31, 22, 17, 0.12)',
-                '&:hover': {
-                  bgcolor: '#FFFFFF',
-                  color: 'error.main',
-                },
-              }}
-            >
-              {isFav ? <FavoriteIcon fontSize="small" /> : <FavoriteBorderIcon fontSize="small" />}
-            </IconButton>
-          </Tooltip>
-        </Box>
-
-        <CardContent sx={{ flexGrow: 1, p: { xs: 2.25, sm: 3 }, display: 'flex', flexDirection: 'column' }}>
-          <Typography variant="h5" component="h3" sx={{ mb: 1 }}>
-            {item.name}
-          </Typography>
-          <Typography
-            variant="body2"
-            color="text.secondary"
-            sx={{
-              mb: 2.5,
-              flexGrow: 1,
-              display: '-webkit-box',
-              WebkitLineClamp: 3,
-              WebkitBoxOrient: 'vertical',
-              overflow: 'hidden',
-            }}
-          >
-            {item.description}
-          </Typography>
-          <Box sx={{ mt: 'auto' }}>{renderCartControl(item)}</Box>
-        </CardContent>
-      </Card>
-    )
-  }
+  const renderCard = (item) => (
+    <MenuItemCard
+      item={item}
+      categoryLabel={categoryLabels[item.category] || item.category || t.other}
+      currencyLabel={t.tenge}
+      addToCartLabel={t.addToCart}
+      inCartUnitLabel={isKk ? 'дана' : 'в корзине'}
+      isMobile={isMobile}
+      quantityInCart={cartQtyMap[item.id] || 0}
+      onAddToCart={addToCart}
+      onUpdateQuantity={updateQuantity}
+      isFavorite={favorites.includes(item.id)}
+      onToggleFavorite={toggleFavorite}
+      favoriteLabels={{ add: t.addFavorite, remove: t.removeFavorite }}
+    />
+  )
 
   return (
     <Container maxWidth="lg" sx={{ pt: { xs: 11, sm: 13 }, pb: 8 }}>
-      {/* Header */}
       <Box sx={{ textAlign: 'center', mb: 5 }}>
         <Fade in={true} timeout={500}>
           <Typography variant="overline" sx={{ color: 'primary.main', display: 'block', mb: 1.5 }}>
@@ -358,7 +202,6 @@ export default function MenuPage() {
         </Fade>
       </Box>
 
-      {/* Bestsellers */}
       {bestsellers.length > 0 && !search && category === 'all' && !favoritesOnly && (
         <Box sx={{ mb: 6 }}>
           <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 2.5 }}>
@@ -371,7 +214,7 @@ export default function MenuPage() {
             {bestsellers.map((item, index) => (
               <Grid item xs={12} sm={6} lg={4} key={`bestseller-${item.id || index}`}>
                 <Fade in={true} timeout={450 + index * 100}>
-                  <Box sx={{ height: '100%' }}>{renderMenuCard(item, 'bestseller')}</Box>
+                  <Box sx={{ height: '100%' }}>{renderCard(item)}</Box>
                 </Fade>
               </Grid>
             ))}
@@ -379,7 +222,6 @@ export default function MenuPage() {
         </Box>
       )}
 
-      {/* Search & Filters */}
       <Paper
         elevation={0}
         sx={{
@@ -462,7 +304,6 @@ export default function MenuPage() {
         </Grid>
       </Paper>
 
-      {/* Menu Grid */}
       <Grid container spacing={3}>
         {isLoading ? (
           Array.from({ length: 6 }).map((_, index) => (
@@ -482,7 +323,7 @@ export default function MenuPage() {
           filteredItems.map((item) => (
             <Grid item xs={12} sm={6} lg={4} key={item.id}>
               <Fade in={true} timeout={400}>
-                <Box sx={{ height: '100%' }}>{renderMenuCard(item)}</Box>
+                <Box sx={{ height: '100%' }}>{renderCard(item)}</Box>
               </Fade>
             </Grid>
           ))

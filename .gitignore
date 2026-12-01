@@ -12,9 +12,11 @@ yarn-error.log
 .venv/
 venv/
 env/
-# Игнорируем кэш Python
+# Игнорируем кэш Python и покрытие тестов
 __pycache__/
 *.pyc
+.coverage
+htmlcov/
 
 # --- База данных (ОЧЕНЬ ВАЖНО) ---
 # Никогда не добавляйте файлы БД в Git

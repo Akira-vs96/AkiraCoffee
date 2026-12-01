@@ -1,115 +1,59 @@
-import { useEffect, lazy, Suspense } from 'react'
-import { Routes, Route, useLocation } from 'react-router-dom'
+import { lazy, Suspense } from 'react'
+import { Routes, Route } from 'react-router-dom'
 import { CircularProgress, Box } from '@mui/material'
-import { useAuth } from './context/AuthContext'
-import Navbar from './components/Navbar'
-import Footer from './components/Footer'
-import AuthModal from './components/AuthModal'
+import MainLayout from './layouts/MainLayout'
 import ProtectedRoute from './components/ProtectedRoute'
 
-// Lazy loading для страниц - оптимизация загрузки
 const HomePage = lazy(() => import('./pages/HomePage'))
 const MenuPage = lazy(() => import('./pages/MenuPage'))
 const BookingPage = lazy(() => import('./pages/BookingPage'))
 const CommentsPage = lazy(() => import('./pages/CommentsPage'))
 const AdminDashboard = lazy(() => import('./pages/AdminDashboard'))
 const UserOrdersPage = lazy(() => import('./pages/UserOrdersPage'))
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage'))
 
-// Компонент загрузки для страниц
 const PageLoader = () => (
   <Box
     sx={{
       display: 'flex',
       justifyContent: 'center',
       alignItems: 'center',
-      minHeight: '50vh',
+      minHeight: '55vh',
       pt: 10,
     }}
   >
-    <CircularProgress />
+    <CircularProgress color="primary" />
   </Box>
 )
 
-function ScrollToTop() {
-  const { pathname } = useLocation()
-
-  useEffect(() => {
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-  }, [pathname])
-
-  return null
-}
+const withSuspense = (element) => <Suspense fallback={<PageLoader />}>{element}</Suspense>
 
 export default function App() {
-  const { isAuthModalOpen } = useAuth()
-
   return (
-    <div
-      className="min-h-screen flex flex-col"
-      style={{ backgroundColor: '#FAF6F0', color: '#1F1611' }}
-    >
-      <ScrollToTop />
-      <Navbar />
-      <AuthModal isOpen={isAuthModalOpen} />
-      <main className="flex-1">
-        <Routes>
-          <Route
-            path="/"
-            element={
-              <Suspense fallback={<PageLoader />}>
-                <HomePage />
-              </Suspense>
-            }
-          />
-          <Route
-            path="/menu"
-            element={
-              <Suspense fallback={<PageLoader />}>
-                <MenuPage />
-              </Suspense>
-            }
-          />
-          <Route
-            path="/book-table"
-            element={
-              <Suspense fallback={<PageLoader />}>
-                <BookingPage />
-              </Suspense>
-            }
-          />
-          <Route
-            path="/reviews"
-            element={
-              <Suspense fallback={<PageLoader />}>
-                <CommentsPage />
-              </Suspense>
-            }
-          />
-          <Route
-            path="/my-orders"
-            element={
-              <ProtectedRoute>
-                <Suspense fallback={<PageLoader />}>
-                  <UserOrdersPage />
-                </Suspense>
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin"
-            element={
-              <ProtectedRoute roles={["ADMIN"]}>
-                <Suspense fallback={<PageLoader />}>
-                  <AdminDashboard />
-                </Suspense>
-              </ProtectedRoute>
-            }
-          />
-        </Routes>
-      </main>
-      <Footer />
-    </div>
+    <Routes>
+      <Route element={<MainLayout />}>
+        <Route path="/" element={withSuspense(<HomePage />)} />
+        <Route path="/menu" element={withSuspense(<MenuPage />)} />
+        <Route path="/book-table" element={withSuspense(<BookingPage />)} />
+        <Route path="/reviews" element={withSuspense(<CommentsPage />)} />
+        <Route
+          path="/my-orders"
+          element={
+            <ProtectedRoute>
+              {withSuspense(<UserOrdersPage />)}
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin"
+          element={
+            <ProtectedRoute roles={['ADMIN']}>
+              {withSuspense(<AdminDashboard />)}
+            </ProtectedRoute>
+          }
+        />
+        <Route path="*" element={withSuspense(<NotFoundPage />)} />
+      </Route>
+    </Routes>
   )
 }
-
-

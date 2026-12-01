@@ -37,15 +37,7 @@ import { useCart } from '../context/CartContext'
 import { useLanguage } from '../context/LanguageContext'
 import { translations } from '../constants/translations'
 import coffeeShopImage from '../image/coffee-shop-interior.jpg'
-import { getItemImage } from '../utils/imageMapper'
-
-const formatPrice = (price) => {
-  const numeric = Number(price)
-  if (!Number.isFinite(numeric)) return price
-  return Number.isInteger(numeric)
-    ? numeric.toLocaleString('ru-RU')
-    : numeric.toLocaleString('ru-RU', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
-}
+import MenuItemCard from '../components/MenuItemCard'
 
 export default function HomePage() {
   const theme = useTheme()
@@ -434,104 +426,19 @@ export default function HomePage() {
               return (
                 <Grid item xs={12} sm={6} lg={4} key={`${category}-${item.id || index}`}>
                   <Fade in={true} timeout={500 + index * 120}>
-                    <Card
-                      sx={{
-                        height: '100%',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        overflow: 'hidden',
-                        '&:hover': {
-                          transform: { xs: 'none', sm: 'translateY(-6px)' },
-                          '& .card-image': {
-                            transform: 'scale(1.05)',
-                          },
-                        },
-                      }}
-                    >
-                      <Box sx={{ position: 'relative', height: 250, overflow: 'hidden', bgcolor: '#F2EAE0' }}>
-                        <CardMedia
-                          component="img"
-                          image={getItemImage(item.originalName || item.name, item.category)}
-                          alt={item.name}
-                          className="card-image"
-                          sx={{
-                            width: '100%',
-                            height: '100%',
-                            objectFit: 'cover',
-                            transition: 'transform 0.55s cubic-bezier(0.22, 1, 0.36, 1)',
-                          }}
-                        />
-                        <Chip
-                          label={categoryName}
-                          size="small"
-                          sx={{
-                            position: 'absolute',
-                            top: 14,
-                            left: 14,
-                            bgcolor: 'rgba(31, 22, 17, 0.78)',
-                            color: '#FFFDF9',
-                            backdropFilter: 'blur(8px)',
-                            fontSize: '0.72rem',
-                          }}
-                        />
-                        <Chip
-                          label={`${formatPrice(item.price)} ${t.tenge}`}
-                          size="small"
-                          sx={{
-                            position: 'absolute',
-                            top: 14,
-                            right: 14,
-                            bgcolor: 'rgba(255, 253, 249, 0.94)',
-                            color: 'primary.main',
-                            fontWeight: 700,
-                            fontSize: '0.8rem',
-                            boxShadow: '0 4px 12px rgba(31, 22, 17, 0.14)',
-                          }}
-                        />
-                      </Box>
-
-                      <CardContent sx={{ flexGrow: 1, p: 3, display: 'flex', flexDirection: 'column' }}>
-                        <Typography variant="h5" component="h3" sx={{ mb: 1 }}>
-                          {item.name}
-                        </Typography>
-                        <Typography
-                          variant="body2"
-                          color="text.secondary"
-                          sx={{
-                            mb: 2.5,
-                            flexGrow: 1,
-                            display: '-webkit-box',
-                            WebkitLineClamp: 3,
-                            WebkitBoxOrient: 'vertical',
-                            overflow: 'hidden',
-                          }}
-                        >
-                          {item.description}
-                        </Typography>
-                        <Stack direction="row" spacing={1.25}>
-                          <Button
-                            fullWidth
-                            variant="contained"
-                            color="primary"
-                            size="medium"
-                            startIcon={<ShoppingCartIcon fontSize="small" />}
-                            onClick={() => addToCart(item)}
-                          >
-                            {t.addToCart}
-                          </Button>
-                          <Button
-                            variant="outlined"
-                            color="primary"
-                            size="medium"
-                            onClick={() => navigate('/menu')}
-                            sx={{ minWidth: 48, px: 1.5 }}
-                            aria-label={t.viewInMenu}
-                          >
-                            <ArrowForwardIcon fontSize="small" />
-                          </Button>
-                        </Stack>
-                      </CardContent>
-                    </Card>
+                    <Box sx={{ height: '100%' }}>
+                      <MenuItemCard
+                        item={item}
+                        categoryLabel={categoryName}
+                        currencyLabel={t.tenge}
+                        addToCartLabel={t.addToCart}
+                        inCartUnitLabel={isKk ? 'дана' : 'в корзине'}
+                        isMobile={isMobile}
+                        onAddToCart={addToCart}
+                        onSecondaryAction={() => navigate('/menu')}
+                        secondaryActionLabel={t.viewInMenu}
+                      />
+                    </Box>
                   </Fade>
                 </Grid>
               )
