@@ -17,17 +17,20 @@ __pycache__/
 *.pyc
 .coverage
 htmlcov/
+.pytest_cache/
 
 # --- База данных (ОЧЕНЬ ВАЖНО) ---
 # Никогда не добавляйте файлы БД в Git
 *.db
 *.sqlite3
 users.db
+backend/data/*.db
 
 # --- Секреты (САМОЕ ВАЖНОЕ) ---
 # Файлы с паролями, ключами API и т.д.
 .env
 .env.*
+!.env.example
 
 # --- Файлы IDE (Cursor / VS Code) ---
 .vscode/
