@@ -76,6 +76,14 @@ export DATABASE_URL="postgresql://akira:akira_password@localhost:5432/akira_coff
 python run.py
 ```
 
+## Health Checks и безопасность
+
+- `GET /health` — лёгкий liveness-зонд без обращения к БД (`Cache-Control: no-store`).
+- `GET /health/ready` — readiness-зонд с проверкой PostgreSQL (`SELECT 1`).
+- Пароли хешируются через `werkzeug.security` (с прозрачной миграцией старых SHA-256 при входе).
+- Итоговая сумма заказа всегда пересчитывается на сервере по актуальным ценам БД, отмена заказа проверяет владельца.
+- Перед запуском в продакшене задайте уникальные `SECRET_KEY`, `ADMIN_PASSWORD`, `POSTGRES_PASSWORD` и `GRAFANA_RENDERER_TOKEN` в `.env` (см. `.env.example`). Токен Telegram для Alertmanager передавайте через `bot_token_file` / секреты деплоя и никогда не коммитьте в репозиторий.
+
 ## Тестирование
 
 ```bash
