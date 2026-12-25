@@ -119,36 +119,46 @@ class OrderService:
         
         # Если передан menuItemId, создаем заказ с одним товаром
         if menu_item_id:
+            if isinstance(quantity, bool):
+                return False, 'invalid_cart_format'
+            try:
+                qty = int(quantity)
+            except (TypeError, ValueError):
+                return False, 'invalid_cart_format'
+            if qty < 1 or qty > 100:
+                return False, 'invalid_cart_format'
             menu_item = MenuItem.get_by_id(menu_item_id, lang)
             if not menu_item:
                 return False, 'item_not_found'
             
             item_price = float(menu_item['price'])
-            total_price = item_price * quantity
-            validated_items = [{'id': menu_item_id, 'price': item_price, 'quantity': quantity}]
+            total_price = item_price * qty
+            validated_items = [{'id': int(menu_item_id), 'price': item_price, 'quantity': qty}]
             return True, (validated_items, total_price)
         
         # Старый формат с массивом items
         elif items_raw:
+            if not isinstance(items_raw, list):
+                return False, 'invalid_cart_format'
             validated_items = []
             for item in items_raw:
                 try:
+                    raw_qty = item.get('quantity', 1)
+                    if isinstance(raw_qty, bool):
+                        return False, 'invalid_cart_format'
                     item_id = int(item['id'])
-                    item_price = float(item['price'])
-                    qty = int(item.get('quantity', 1))
-                    if qty <= 0:
-                        continue
-                    validated_items.append({'id': item_id, 'price': item_price, 'quantity': qty})
-                except (TypeError, ValueError, KeyError):
+                    qty = int(raw_qty)
+                    if qty < 1 or qty > 100:
+                        return False, 'invalid_cart_format'
+                    validated_items.append({'id': item_id, 'quantity': qty})
+                except (TypeError, ValueError, KeyError, AttributeError):
                     return False, 'invalid_cart_format'
             
             if not validated_items:
                 return False, 'select_items'
             
-            # Если total_price не передан, вычисляем его
-            if total_price == 0:
-                total_price = sum(item['price'] * item['quantity'] for item in validated_items)
-            
+            # Preview total only; Order.create_food_order always recomputes from DB prices.
+            total_price = 0.0
             return True, (validated_items, total_price)
         else:
             return False, 'select_items'
@@ -272,9 +282,9 @@ class OrderService:
         return Order.get_active_booking(user_id)
     
     @staticmethod
-    def cancel_order(order_id):
-        """Отменяет заказ"""
-        return Order.update_order_status(order_id, 'cancelled')
+    def cancel_order(order_id, user_id=None, is_admin=False):
+        """Отменяет заказ с проверкой владельца (или администратора)"""
+        return Order.cancel_order(order_id, user_id=user_id, is_admin=is_admin)
     
     @staticmethod
     def cancel_booking(booking_id, user_id):
@@ -298,20 +308,27 @@ class OrderService:
     
     @staticmethod
     def get_admin_stats(lang='kk'):
-        """Получает статистику для админ-панели"""
-        all_orders = Order.get_all_orders()
-        all_bookings = Order.get_all_bookings()
-        menu_items = Order.get_all_menu_items(lang)
-        
-        from app.models.comment import Comment
-        all_comments = Comment.get_all(limit=1000)
-        
-        return {
-            'orders': len(all_orders),
-            'bookings': len(all_bookings),
-            'comments': len(all_comments),
-            'menu': len(menu_items)
-        }
+        """Получает статистику для админ-панели одним агрегирующим SQL-запросом"""
+        from app.utils.database import get_db_connection
+        conn = get_db_connection()
+        try:
+            cursor = conn.cursor()
+            cursor.execute('''
+                SELECT
+                    (SELECT COUNT(*) FROM orders) AS orders,
+                    (SELECT COUNT(*) FROM bookings) AS bookings,
+                    (SELECT COUNT(*) FROM comments WHERE status_code = 'approved') AS comments,
+                    (SELECT COUNT(*) FROM menu_items WHERE available = TRUE) AS menu
+            ''')
+            row = cursor.fetchone() or {}
+            return {
+                'orders': int(row.get('orders', 0)),
+                'bookings': int(row.get('bookings', 0)),
+                'comments': int(row.get('comments', 0)),
+                'menu': int(row.get('menu', 0)),
+            }
+        finally:
+            conn.close()
     
     # --- МЕТОДЫ ДЛЯ РАБОТЫ С МЕНЮ (CRUD) ---
     

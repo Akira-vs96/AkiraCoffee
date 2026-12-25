@@ -1,5 +1,6 @@
 import logging
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 
 from app.models.menu_item import MenuItem
 from app.utils.database import get_db_connection
@@ -24,33 +25,60 @@ class Order:
         return MenuItem.get_all(lang)
 
     @staticmethod
-    def create_food_order(user_id, cart_items, total_price, table_booking_id=None, order_type='dine_in'):
+    def create_food_order(user_id, cart_items, total_price=None, table_booking_id=None, order_type='dine_in'):
+        if not cart_items:
+            return False
+        normalized_items = []
+        for item in cart_items:
+            item_id = int(item['id'])
+            qty = int(item['quantity'])
+            if qty < 1 or qty > 100:
+                return False
+            normalized_items.append((item_id, qty))
+
         conn = get_db_connection()
         try:
             cursor = conn.cursor()
             ready_at = datetime.now(timezone.utc) + timedelta(minutes=15)
             if table_booking_id:
-                cursor.execute("SELECT starts_at FROM bookings WHERE id = %s AND status_code = 'confirmed'", (table_booking_id,))
+                cursor.execute(
+                    "SELECT starts_at FROM bookings WHERE id = %s AND user_id = %s AND status_code = 'confirmed'",
+                    (table_booking_id, user_id),
+                )
                 booking = cursor.fetchone()
                 if booking:
                     ready_at = booking['starts_at']
                 else:
                     table_booking_id = None
+
+            item_ids = list({item_id for item_id, _ in normalized_items})
+            cursor.execute(
+                '''SELECT mi.id, mip.amount
+                   FROM menu_items mi
+                   JOIN menu_item_prices mip ON mip.menu_item_id = mi.id AND mip.valid_to IS NULL
+                   WHERE mi.id = ANY(%s) AND mi.available = TRUE''',
+                (item_ids,),
+            )
+            price_map = {row['id']: Decimal(str(row['amount'])) for row in cursor.fetchall()}
+            for item_id, _ in normalized_items:
+                if item_id not in price_map:
+                    raise ValueError(f"Menu item {item_id} is unavailable")
+
+            # Authoritative server-side total; ignore any client-supplied price/total.
+            computed_total = sum(
+                (price_map[item_id] * qty for item_id, qty in normalized_items),
+                Decimal('0.00'),
+            )
             cursor.execute(
                 '''INSERT INTO orders (user_id, booking_id, order_type_code, status_code, total_amount, ready_at)
                    VALUES (%s, %s, %s, 'pending', %s, %s) RETURNING id''',
-                (user_id, table_booking_id, order_type, total_price, ready_at),
+                (user_id, table_booking_id, order_type, computed_total, ready_at),
             )
             order_id = cursor.fetchone()['id']
-            for item in cart_items:
-                cursor.execute('SELECT amount FROM menu_item_prices WHERE menu_item_id = %s AND valid_to IS NULL', (item['id'],))
-                price = cursor.fetchone()
-                if not price:
-                    raise ValueError(f"Menu item {item['id']} is unavailable")
-                cursor.execute(
-                    'INSERT INTO order_items (order_id, menu_item_id, quantity, unit_price) VALUES (%s, %s, %s, %s)',
-                    (order_id, item['id'], item['quantity'], price['amount']),
-                )
+            cursor.executemany(
+                'INSERT INTO order_items (order_id, menu_item_id, quantity, unit_price) VALUES (%s, %s, %s, %s)',
+                [(order_id, item_id, qty, price_map[item_id]) for item_id, qty in normalized_items],
+            )
             conn.commit()
             return True
         except Exception:
@@ -175,6 +203,30 @@ class Order:
         except Exception:
             conn.rollback()
             logger.exception('Ошибка изменения статуса заказа')
+            return False
+        finally:
+            conn.close()
+
+    @staticmethod
+    def cancel_order(order_id, user_id=None, is_admin=False):
+        conn = get_db_connection()
+        try:
+            cursor = conn.cursor()
+            if is_admin:
+                cursor.execute(
+                    "UPDATE orders SET status_code = 'cancelled' WHERE id = %s AND status_code IN ('pending', 'in_progress')",
+                    (order_id,),
+                )
+            else:
+                cursor.execute(
+                    "UPDATE orders SET status_code = 'cancelled' WHERE id = %s AND user_id = %s AND status_code IN ('pending', 'in_progress')",
+                    (order_id, user_id),
+                )
+            conn.commit()
+            return cursor.rowcount > 0
+        except Exception:
+            conn.rollback()
+            logger.exception('Ошибка отмены заказа')
             return False
         finally:
             conn.close()
