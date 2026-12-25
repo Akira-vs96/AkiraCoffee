@@ -55,6 +55,8 @@ export default function MenuPage() {
     }
   })
   const [isLoading, setIsLoading] = useState(false)
+  const [loadError, setLoadError] = useState(false)
+  const [reloadKey, setReloadKey] = useState(0)
   const { items: cartItems, addToCart, updateQuantity } = useCart()
 
   const cartQtyMap = useMemo(() => {
@@ -72,6 +74,7 @@ export default function MenuPage() {
     async function loadMenu() {
       try {
         setIsLoading(true)
+        setLoadError(false)
         const data = await fetchMenu({ lang: language, signal: abortController.signal })
         if (isMounted && !abortController.signal.aborted) {
           const menuItems = data?.items ?? data?.menu ?? data ?? []
@@ -83,6 +86,7 @@ export default function MenuPage() {
         }
         console.error('Error loading menu:', error)
         if (isMounted && !abortController.signal.aborted) {
+          setLoadError(true)
           setItems([])
         }
       } finally {
@@ -97,7 +101,7 @@ export default function MenuPage() {
       isMounted = false
       abortController.abort()
     }
-  }, [language])
+  }, [language, reloadKey])
 
   const categories = useMemo(() => {
     const unique = new Set(items.map((item) => item.category).filter(Boolean))
@@ -319,6 +323,32 @@ export default function MenuPage() {
               </Card>
             </Grid>
           ))
+        ) : loadError ? (
+          <Grid item xs={12}>
+            <Paper
+              role="alert"
+              elevation={0}
+              sx={{
+                p: 6,
+                textAlign: 'center',
+                borderRadius: 4,
+                bgcolor: '#FFFFFF',
+                border: '1px solid rgba(198, 40, 40, 0.24)',
+              }}
+            >
+              <Typography variant="h5" component="h3" sx={{ mb: 1.5 }}>
+                {isKk ? 'Мәзірді жүктеу мүмкін болмады' : 'Не удалось загрузить меню'}
+              </Typography>
+              <Typography variant="body1" color="text.secondary" sx={{ mb: 3 }}>
+                {isKk
+                  ? 'Сервер уақытша қолжетімсіз. Бірнеше секундтан кейін қайталап көріңіз.'
+                  : 'Сервер временно недоступен. Попробуйте обновить список через несколько секунд.'}
+              </Typography>
+              <Button variant="contained" color="primary" onClick={() => setReloadKey((k) => k + 1)}>
+                {isKk ? 'Қайталау' : 'Повторить'}
+              </Button>
+            </Paper>
+          </Grid>
         ) : filteredItems.length > 0 ? (
           filteredItems.map((item) => (
             <Grid item xs={12} sm={6} lg={4} key={item.id}>

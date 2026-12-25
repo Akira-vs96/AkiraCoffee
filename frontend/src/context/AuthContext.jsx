@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, useCallback } from 'react'
 import { showToast } from '../utils/toast'
-import { loginUser as loginRequest, registerUser as registerRequest, fetchProfile } from '../api/auth'
+import { loginUser as loginRequest, registerUser as registerRequest, fetchProfile, logoutUser as logoutRequest } from '../api/auth'
 import { TOKEN_STORAGE_KEY, USER_STORAGE_KEY } from '../constants/storageKeys'
 import { useLanguage } from './LanguageContext'
 import { translations } from '../constants/translations'
@@ -116,6 +116,7 @@ export function AuthProvider({ children }) {
   }, [t])
 
   const logout = useCallback(() => {
+    logoutRequest().catch(() => {})
     setToken(null)
     setUser(null)
     localStorage.removeItem(TOKEN_STORAGE_KEY)
