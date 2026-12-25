@@ -516,6 +516,8 @@ export default function Navbar() {
               <IconButton
                 onClick={handleDrawerToggle}
                 size="small"
+                aria-label={language === 'kk' ? 'Мәзірді ашу' : 'Открыть меню'}
+                aria-expanded={mobileOpen}
                 sx={{
                   display: { lg: 'none' },
                   color: 'text.secondary',

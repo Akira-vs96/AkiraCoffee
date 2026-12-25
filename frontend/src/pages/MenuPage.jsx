@@ -370,10 +370,16 @@ export default function MenuPage() {
               }}
             >
               <Typography variant="h5" component="h3" sx={{ mb: 1.5 }}>
-                {t.menuEmpty}
+                {search || category !== 'all' || favoritesOnly
+                  ? isKk ? 'Ештеңе табылмады' : 'Ничего не найдено'
+                  : t.menuEmpty}
               </Typography>
               <Typography variant="body1" color="text.secondary" sx={{ mb: 3 }}>
-                {t.menuEmptyDesc}
+                {search || category !== 'all' || favoritesOnly
+                  ? isKk
+                    ? 'Іздеу сұранысын немесе таңдалған сүзгілерді өзгертіп көріңіз.'
+                    : 'Попробуйте изменить поисковый запрос или сбросить выбранные фильтры.'
+                  : t.menuEmptyDesc}
               </Typography>
               {(search || category !== 'all' || favoritesOnly) && (
                 <Button variant="outlined" color="primary" onClick={resetFilters}>
