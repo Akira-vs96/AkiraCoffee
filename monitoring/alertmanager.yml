@@ -8,8 +8,9 @@ route:
 receivers:
 - name: 'telegram'
   telegram_configs:
-  - bot_token: '8680036628:AAHLkFH2PsRBQUW3A4xWeimwD5T-J9-vXoo'
-    chat_id: 7451510777
+  # Use bot_token_file (mounted Docker secret) or inject at deploy time; never commit real tokens.
+  - bot_token: 'REPLACE_WITH_TELEGRAM_BOT_TOKEN'
+    chat_id: 0
     send_resolved: true
     parse_mode: 'HTML'
     message: |

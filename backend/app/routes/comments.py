@@ -36,7 +36,7 @@ def get_comments():
 def add_comment():
     lang = get_language_from_request(request)
     if 'user_id' not in session:
-        return jsonify({'success': False, 'message': get_message('auth_required', lang)})
+        return jsonify({'success': False, 'message': get_message('auth_required', lang)}), 401
     
     data = request.get_json(silent=True) or {}
     

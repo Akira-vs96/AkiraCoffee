@@ -218,11 +218,15 @@ def cancel_order(order_id):
     if 'user_id' not in session:
         return jsonify({'success': False, 'message': get_message('auth_required', lang)}), 401
     
-    success = OrderService.cancel_order(order_id)
+    success = OrderService.cancel_order(
+        order_id,
+        user_id=session['user_id'],
+        is_admin=(session.get('role') == 'ADMIN'),
+    )
     
     if success:
         return jsonify({'success': True, 'message': get_message('order_cancelled', lang)})
-    return jsonify({'success': False, 'message': get_message('order_cancel_error', lang)}), 500
+    return jsonify({'success': False, 'message': get_message('order_cancel_error', lang)}), 404
 
 @orders_bp.route('/table/cancel/<int:booking_id>', methods=['POST'])
 def cancel_booking(booking_id):

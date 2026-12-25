@@ -3,7 +3,7 @@
 Содержит всю бизнес-логику, связанную с пользователями и сессиями.
 """
 import logging
-import hashlib
+import secrets
 
 from app.models.user import User
 from app.utils.security import validate_password
@@ -100,8 +100,8 @@ class AuthService:
         Returns:
             dict: данные сессии включая token и role
         """
-        # Генерируем токен на основе user_id и username
-        token = hashlib.sha256(f"{user_data['id']}{user_data['username']}".encode()).hexdigest()
+        # Генерируем криптостойкий случайный токен сессии
+        token = secrets.token_urlsafe(32)
         
         # Роль приходит из нормализованной таблицы user_roles.
         user_data['role'] = user_data.get('role', 'USER')

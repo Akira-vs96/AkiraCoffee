@@ -14,6 +14,10 @@ export async function registerUser(payload) {
   return extractData(api.post('/auth/register', backendPayload), 'Не удалось зарегистрироваться')
 }
 
+export async function logoutUser() {
+  return api.post('/auth/logout')
+}
+
 export async function fetchProfile(signal) {
   const config = signal ? { signal } : {}
   const data = await extractData(api.get('/auth/user', config), 'Не удалось получить профиль')

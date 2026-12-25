@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import threading
 from contextlib import contextmanager
 
 import psycopg2
@@ -14,6 +15,7 @@ from app.utils.security import hash_password
 
 LOGGER = logging.getLogger(__name__)
 _POOL: pool.ThreadedConnectionPool | None = None
+_POOL_LOCK = threading.Lock()
 
 
 def _dsn() -> str:
@@ -26,7 +28,9 @@ def _dsn() -> str:
 def _get_pool() -> pool.ThreadedConnectionPool:
     global _POOL
     if _POOL is None:
-        _POOL = pool.ThreadedConnectionPool(1, 12, dsn=_dsn())
+        with _POOL_LOCK:
+            if _POOL is None:
+                _POOL = pool.ThreadedConnectionPool(1, 12, dsn=_dsn(), connect_timeout=5)
     return _POOL
 
 
@@ -47,9 +51,14 @@ class DatabaseConnection:
 
     def close(self):
         # A SELECT also opens a PostgreSQL transaction. Reset it before the
-        # pooled connection can be handed to another request.
-        self._raw.rollback()
-        _get_pool().putconn(self._raw)
+        # pooled connection can be handed to another request; discard broken ones.
+        close_conn = bool(getattr(self._raw, 'closed', False))
+        if not close_conn:
+            try:
+                self._raw.rollback()
+            except Exception:
+                close_conn = True
+        _get_pool().putconn(self._raw, close=close_conn)
 
 
 def get_db_connection() -> DatabaseConnection:
@@ -138,11 +147,13 @@ CREATE TABLE IF NOT EXISTS orders (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), ready_at TIMESTAMPTZ
 );
 CREATE INDEX IF NOT EXISTS idx_orders_user_created ON orders(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_orders_status_ready ON orders(status_code, ready_at);
 CREATE TABLE IF NOT EXISTS order_items (
     id BIGSERIAL PRIMARY KEY, order_id BIGINT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
     menu_item_id BIGINT NOT NULL REFERENCES menu_items(id) ON DELETE RESTRICT,
     quantity INTEGER NOT NULL CHECK (quantity > 0), unit_price NUMERIC(12,2) NOT NULL CHECK (unit_price >= 0)
 );
+CREATE INDEX IF NOT EXISTS idx_order_items_order_id ON order_items(order_id);
 CREATE TABLE IF NOT EXISTS comment_statuses (code VARCHAR(30) PRIMARY KEY, name VARCHAR(80) NOT NULL);
 CREATE TABLE IF NOT EXISTS comments (
     id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
@@ -150,6 +161,7 @@ CREATE TABLE IF NOT EXISTS comments (
     status_code VARCHAR(30) NOT NULL REFERENCES comment_statuses(code) ON DELETE RESTRICT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+CREATE INDEX IF NOT EXISTS idx_comments_status_rating_created ON comments(status_code, rating DESC, created_at DESC);
 CREATE TABLE IF NOT EXISTS payment_statuses (code VARCHAR(30) PRIMARY KEY, name VARCHAR(80) NOT NULL);
 CREATE TABLE IF NOT EXISTS payments (
     id BIGSERIAL PRIMARY KEY, order_id BIGINT NOT NULL REFERENCES orders(id) ON DELETE RESTRICT,
@@ -163,6 +175,7 @@ CREATE TABLE IF NOT EXISTS notifications (
     type VARCHAR(60) NOT NULL, title VARCHAR(160) NOT NULL, body TEXT NOT NULL,
     read_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+CREATE INDEX IF NOT EXISTS idx_notifications_user_created ON notifications(user_id, created_at DESC);
 CREATE TABLE IF NOT EXISTS audit_logs (
     id BIGSERIAL PRIMARY KEY, actor_user_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
     action VARCHAR(100) NOT NULL, entity_type VARCHAR(60) NOT NULL, entity_id BIGINT,
